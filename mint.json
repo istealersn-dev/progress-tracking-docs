@@ -17,12 +17,12 @@
   "topbarLinks": [
     {
       "name": "Support",
-      "url": "mailto:support@example.com"
+      "url": "mailto:istealersn-dev@gmail.com"
     }
   ],
   "topbarCtaButton": {
     "name": "GitHub",
-    "url": "https://github.com/example/progress-tracking"
+    "url": "https://github.com/istealersn-dev/progress-tracking-docs"
   },
   "tabs": [
     {
@@ -35,16 +35,6 @@
       "name": "Documentation",
       "icon": "book-open-cover",
       "url": "https://mintlify.com/docs"
-    },
-    {
-      "name": "Community",
-      "icon": "slack",
-      "url": "https://mintlify.com/community"
-    },
-    {
-      "name": "Blog",
-      "icon": "newspaper",
-      "url": "https://mintlify.com/blog"
     }
   ],
   "navigation": [
@@ -89,7 +79,10 @@
     }
   ],
   "footerSocials": {
-    "github": "https://github.com/example/progress-tracking",
-    "linkedin": "https://www.linkedin.com/company/example"
+    "github": "https://github.com/istealersn-dev/progress-tracking-docs",
+    "linkedin": "https://www.linkedin.com/in/stanleyjnadar/"
+  },
+  "footer": {
+    "copyright": "© 2025 Stanley J. All rights reserved."
   }
 }
