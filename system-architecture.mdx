@@ -1,0 +1,209 @@
+---
+title: 'System Architecture'
+description: 'Understanding the architectural design and component interactions'
+---
+
+# System Architecture
+
+## High-Level Overview
+
+```mermaid
+graph TD
+    A[Claude Code Session] --> B[User Prompt Submit]
+    A --> C[Tool Use Success]
+    
+    B --> D[session-tracker.js]
+    C --> E[progress-tracker.js]
+    
+    D --> F[DEVELOPMENT_LOG.md]
+    D --> G[CLAUDE.md]
+    
+    E --> H[TODO_ROADMAP.md Analysis]
+    E --> F
+    E --> I[Git History]
+    
+    F --> J[Progress Documentation]
+    G --> K[Session Status]
+    
+    style D fill:#e1f5fe
+    style E fill:#e1f5fe
+    style F fill:#e8f5e8
+    style G fill:#e8f5e8
+    style J fill:#fff3e0
+    style K fill:#fff3e0
+```
+
+## Component Interaction Flow
+
+<Steps>
+  <Step title="User Prompt Submission">
+    When a user submits a prompt to Claude Code, the `user-prompt-submit-hook` triggers `session-tracker.js`
+  </Step>
+  
+  <Step title="Session Tracking">
+    Session tracker logs the new session with timestamp and updates development status
+  </Step>
+  
+  <Step title="Tool Operations">
+    When Claude uses significant tools (Write, Edit, MultiEdit, Bash), the `tool-use-success-hook` triggers
+  </Step>
+  
+  <Step title="Progress Analysis">
+    Progress tracker analyzes TODO roadmap files and calculates completion percentages
+  </Step>
+  
+  <Step title="Documentation Updates">
+    Both trackers update local markdown files with progress information
+  </Step>
+</Steps>
+
+## Core Components
+
+### Session Tracker (`session-tracker.js`)
+
+<Card title="Purpose" icon="clock">
+Track development session starts and maintain session history
+</Card>
+
+**Triggered:** On user prompt submission
+
+**Operations:**
+- Creates/updates `DEVELOPMENT_LOG.md` with session entries
+- Updates "Development Status" section in `CLAUDE.md`
+- Maintains session timestamps and status
+
+```javascript
+function updateSessionLog() {
+  const timestamp = new Date().toISOString();
+  const sessionEntry = `
+## Session Started: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}
+- Timestamp: ${timestamp}
+- Status: Active
+`;
+  
+  // Append to development log
+  fs.appendFileSync(developmentLogPath, sessionEntry);
+  updateClaudeStatus();
+}
+```
+
+### Progress Tracker (`progress-tracker.js`)
+
+<Card title="Purpose" icon="chart-line">
+Calculate and track development progress against TODO roadmaps
+</Card>
+
+**Triggered:** After significant tool operations
+
+**Operations:**
+- Parses `TODO_ROADMAP.md` for completion status
+- Calculates progress percentages
+- Integrates git commit history
+- Updates progress logs
+
+```javascript
+function analyzeProgress() {
+  const roadmapContent = fs.readFileSync(todoRoadmapPath, 'utf8');
+  
+  // Count completed tasks (checked boxes)
+  const checkedTasks = (roadmapContent.match(/- \[x\]/g) || []).length;
+  const totalTasks = (roadmapContent.match(/- \[ \]/g) || []).length;
+  
+  const completionPercentage = Math.round((checkedTasks / totalTasks) * 100);
+  
+  return { progressData, completionPercentage };
+}
+```
+
+## Data Flow
+
+<Accordion title="Session Management Flow">
+```
+User Prompt → Hook Trigger → Session Tracker → File Updates → Log Entries
+```
+
+1. User submits prompt to Claude Code
+2. `user-prompt-submit-hook` executes
+3. `session-tracker.js` runs as separate process
+4. Session information logged to `DEVELOPMENT_LOG.md`
+5. Status updated in `CLAUDE.md`
+</Accordion>
+
+<Accordion title="Progress Tracking Flow">
+```
+Tool Use → Filter Check → Progress Analysis → Git Integration → Documentation Update
+```
+
+1. Claude uses significant tools (Write, Edit, etc.)
+2. `tool-use-success-hook` checks tool significance
+3. `progress-tracker.js` analyzes TODO roadmap
+4. Git history retrieved for context
+5. Progress documentation updated
+</Accordion>
+
+## Error Handling Strategy
+
+<CodeGroup>
+```javascript Multi-Layer Protection
+// Layer 1: Silent failure for any script errors
+(function() {
+  try {
+    updateProgressLog();
+  } catch {
+    process.exit(0);
+  }
+})();
+```
+
+```javascript Graceful Degradation
+// Layer 2: Handle missing files
+if (fs.existsSync(todoRoadmapPath)) {
+  // Process roadmap
+} else {
+  // Use default values
+}
+```
+
+```javascript Command Safety
+// Layer 3: Git command error handling
+try {
+  recentChanges = execSync('git log --oneline -3', { cwd: projectRoot });
+} catch {
+  recentChanges = 'No git repository';
+}
+```
+</CodeGroup>
+
+## File System Integration
+
+The system maintains several key files:
+
+<CardGroup cols={2}>
+  <Card title="DEVELOPMENT_LOG.md" icon="file-text">
+    Auto-generated progress log with session entries and progress updates
+  </Card>
+  <Card title="TODO_ROADMAP.md" icon="list-check">
+    User-maintained roadmap with checkboxes for progress tracking
+  </Card>
+  <Card title="CLAUDE.md" icon="robot">
+    Project instructions with auto-updated development status section
+  </Card>
+  <Card title=".claude/settings.json" icon="gear">
+    Hook configuration for Claude Code integration
+  </Card>
+</CardGroup>
+
+## Security Considerations
+
+<Warning>
+The system is designed with security in mind:
+</Warning>
+
+- **No network access** - All operations are local file system only
+- **Process isolation** - Hooks run as separate processes from Claude
+- **Error containment** - Script failures cannot affect Claude Code operation
+- **Read-only git operations** - Only reads git history, never modifies repository
+
+<Tip>
+The architecture ensures that even if scripts fail, Claude Code continues to function normally.
+</Tip>

@@ -1,0 +1,714 @@
+---
+title: 'Script Development'
+description: 'Guide for developing and customizing tracking scripts'
+---
+
+# Script Development
+
+Learn how to develop, customize, and extend the progress tracking scripts for your specific needs.
+
+## Development Environment Setup
+
+### Prerequisites
+
+<Steps>
+  <Step title="Node.js Development Environment">
+    ```bash
+    # Verify Node.js installation
+    node --version  # Should be v14+ 
+    npm --version
+    
+    # Optional: Use nvm for version management
+    nvm use 18
+    ```
+  </Step>
+  
+  <Step title="Development Tools">
+    ```bash
+    # Useful for script development
+    npm install -g nodemon  # Auto-restart on changes
+    npm install -g eslint   # Code linting
+    ```
+  </Step>
+  
+  <Step title="Git Repository">
+    ```bash
+    # Initialize if not present
+    git init
+    git config user.name "Your Name"
+    git config user.email "your.email@example.com"
+    ```
+  </Step>
+</Steps>
+
+### Project Structure for Development
+
+<FileTree>
+  <FileTree.Folder name="project-root" defaultOpen>
+    <FileTree.Folder name="scripts" defaultOpen>
+      <FileTree.File name="session-tracker.js" />
+      <FileTree.File name="progress-tracker.js" />
+      <FileTree.File name="lib/" />
+      <FileTree.File name="test/" />
+    </FileTree.Folder>
+    <FileTree.Folder name="scripts/lib" defaultOpen>
+      <FileTree.File name="file-utils.js" />
+      <FileTree.File name="git-utils.js" />
+      <FileTree.File name="progress-analyzer.js" />
+    </FileTree.Folder>
+    <FileTree.Folder name="scripts/test" defaultOpen>
+      <FileTree.File name="session-tracker.test.js" />
+      <FileTree.File name="progress-tracker.test.js" />
+    </FileTree.Folder>
+  </FileTree.Folder>
+</FileTree>
+
+## Core Development Patterns
+
+### Safe File Operations
+
+<CodeGroup>
+```javascript File Utilities Library
+// scripts/lib/file-utils.js
+const fs = require('node:fs');
+const path = require('node:path');
+
+class FileUtils {
+  static safeReadFile(filePath, defaultContent = '') {
+    try {
+      return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : defaultContent;
+    } catch {
+      return defaultContent;
+    }
+  }
+  
+  static safeWriteFile(filePath, content, append = false) {
+    try {
+      const method = append ? 'appendFileSync' : 'writeFileSync';
+      fs[method](filePath, content);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  
+  static safeCreateDir(dirPath) {
+    try {
+      if (!fs.existsSync(dirPath)) {
+        fs.mkdirSync(dirPath, { recursive: true });
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  
+  static getFileAge(filePath) {
+    try {
+      const stats = fs.statSync(filePath);
+      return Date.now() - stats.mtime.getTime();
+    } catch {
+      return Infinity;
+    }
+  }
+}
+
+module.exports = FileUtils;
+```
+</CodeGroup>
+
+### Git Integration Library
+
+<CodeGroup>
+```javascript Git Utilities
+// scripts/lib/git-utils.js
+const { execSync } = require('node:child_process');
+
+class GitUtils {
+  static isGitRepository(projectRoot) {
+    try {
+      execSync('git rev-parse --git-dir', { 
+        cwd: projectRoot, 
+        stdio: 'ignore' 
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  
+  static getRecentCommits(projectRoot, count = 3) {
+    if (!this.isGitRepository(projectRoot)) {
+      return 'No git repository';
+    }
+    
+    try {
+      const commits = execSync(`git log --oneline -${count}`, { 
+        cwd: projectRoot,
+        encoding: 'utf8',
+        timeout: 5000
+      }).trim();
+      
+      return commits || 'No commits found';
+    } catch {
+      return 'Git command failed';
+    }
+  }
+  
+  static getBranchName(projectRoot) {
+    try {
+      return execSync('git branch --show-current', { 
+        cwd: projectRoot,
+        encoding: 'utf8',
+        timeout: 3000
+      }).trim();
+    } catch {
+      return 'unknown';
+    }
+  }
+  
+  static getCommitsSince(projectRoot, since) {
+    try {
+      const commits = execSync(`git log --oneline --since="${since}"`, { 
+        cwd: projectRoot,
+        encoding: 'utf8',
+        timeout: 10000
+      }).trim();
+      
+      return commits.split('\n').filter(line => line.trim());
+    } catch {
+      return [];
+    }
+  }
+}
+
+module.exports = GitUtils;
+```
+</CodeGroup>
+
+### Progress Analysis Library
+
+<CodeGroup>
+```javascript Progress Analyzer
+// scripts/lib/progress-analyzer.js
+const FileUtils = require('./file-utils');
+
+class ProgressAnalyzer {
+  constructor(projectRoot) {
+    this.projectRoot = projectRoot;
+    this.todoPath = path.join(projectRoot, 'TODO_ROADMAP.md');
+  }
+  
+  analyze() {
+    const content = FileUtils.safeReadFile(this.todoPath, '');
+    
+    if (!content) {
+      return this.getDefaultProgress();
+    }
+    
+    return this.parseProgress(content);
+  }
+  
+  parseProgress(content) {
+    const checkedTasks = this.countMatches(content, /- \[x\]/g);
+    const totalTasks = this.countMatches(content, /- \[[ x]\]/g);
+    const priorityTasks = this.countMatches(content, /- \[[ x]\] \*\*T\d+\./g);
+    
+    const completionPercentage = totalTasks > 0 ? 
+      Math.round((checkedTasks / totalTasks) * 100) : 0;
+    
+    const currentPriority = this.findCurrentPriority(content);
+    const phaseProgress = this.analyzePhases(content);
+    
+    return {
+      completionPercentage,
+      completedTasks: checkedTasks,
+      totalTasks,
+      priorityTasks,
+      currentPriority,
+      phaseProgress
+    };
+  }
+  
+  countMatches(content, regex) {
+    const matches = content.match(regex);
+    return matches ? matches.length : 0;
+  }
+  
+  findCurrentPriority(content) {
+    const match = content.match(/- \[ \] \*\*([^*]+)\*\*/);
+    return match ? match[1] : 'Check TODO_ROADMAP.md';
+  }
+  
+  analyzePhases(content) {
+    const phases = {};
+    const phaseRegex = /## ([^#\n]+)/g;
+    let match;
+    
+    while ((match = phaseRegex.exec(content)) !== null) {
+      const phaseName = match[1].trim();
+      const phaseStart = match.index;
+      const nextPhase = phaseRegex.exec(content);
+      const phaseEnd = nextPhase ? nextPhase.index : content.length;
+      
+      const phaseContent = content.substring(phaseStart, phaseEnd);
+      const phaseChecked = this.countMatches(phaseContent, /- \[x\]/g);
+      const phaseTotal = this.countMatches(phaseContent, /- \[[ x]\]/g);
+      
+      phases[phaseName] = {
+        completed: phaseChecked,
+        total: phaseTotal,
+        percentage: phaseTotal > 0 ? Math.round((phaseChecked / phaseTotal) * 100) : 0
+      };
+    }
+    
+    return phases;
+  }
+  
+  getDefaultProgress() {
+    return {
+      completionPercentage: 0,
+      completedTasks: 0,
+      totalTasks: 1,
+      priorityTasks: 0,
+      currentPriority: 'Create TODO_ROADMAP.md',
+      phaseProgress: {}
+    };
+  }
+}
+
+module.exports = ProgressAnalyzer;
+```
+</CodeGroup>
+
+## Modular Script Architecture
+
+### Refactored Session Tracker
+
+<CodeGroup>
+```javascript Modular Session Tracker
+#!/usr/bin/env node
+// scripts/session-tracker.js
+
+const path = require('node:path');
+const FileUtils = require('./lib/file-utils');
+
+class SessionTracker {
+  constructor() {
+    this.projectRoot = path.dirname(__dirname);
+    this.developmentLogPath = path.join(this.projectRoot, 'DEVELOPMENT_LOG.md');
+    this.claudeMdPath = path.join(this.projectRoot, 'CLAUDE.md');
+  }
+  
+  run() {
+    try {
+      this.updateSessionLog();
+      this.updateClaudeStatus();
+      console.log('✓ Session tracking updated');
+    } catch {
+      process.exit(0);
+    }
+  }
+  
+  updateSessionLog() {
+    const sessionEntry = this.generateSessionEntry();
+    
+    if (!this.logExists()) {
+      this.createInitialLog(sessionEntry);
+    } else {
+      FileUtils.safeWriteFile(this.developmentLogPath, sessionEntry, true);
+    }
+  }
+  
+  generateSessionEntry() {
+    const now = new Date();
+    const timestamp = now.toISOString();
+    
+    return `
+## Session Started: ${now.toLocaleDateString()} ${now.toLocaleTimeString()}
+- Timestamp: ${timestamp}
+- Status: Active
+
+`;
+  }
+  
+  createInitialLog(sessionEntry) {
+    const initialContent = `# Development Log
+
+This file tracks development sessions and progress automatically via Claude Code hooks.
+${sessionEntry}`;
+    
+    FileUtils.safeWriteFile(this.developmentLogPath, initialContent);
+  }
+  
+  logExists() {
+    return FileUtils.safeReadFile(this.developmentLogPath) !== '';
+  }
+  
+  updateClaudeStatus() {
+    if (!this.claudeFileExists()) return;
+    
+    const claudeContent = FileUtils.safeReadFile(this.claudeMdPath);
+    const updatedContent = this.replaceStatusSection(claudeContent);
+    
+    FileUtils.safeWriteFile(this.claudeMdPath, updatedContent);
+  }
+  
+  claudeFileExists() {
+    return FileUtils.safeReadFile(this.claudeMdPath) !== '';
+  }
+  
+  replaceStatusSection(content) {
+    const statusSection = this.generateStatusSection();
+    const sectionRegex = /## Development Status[\s\S]*?(?=\n## |$)/;
+    
+    if (content.includes('## Development Status')) {
+      return content.replace(sectionRegex, statusSection.trim());
+    } else {
+      return content + statusSection;
+    }
+  }
+  
+  generateStatusSection() {
+    const now = new Date();
+    
+    return `
+## Development Status (Auto-Updated)
+- Last Session: ${now.toLocaleDateString()} at ${now.toLocaleTimeString()}
+- Phase 1 Progress: Check DEVELOPMENT_LOG.md for details
+- Current Focus: Active development session
+- Next Priority: Check TODO_ROADMAP.md for current tasks
+
+`;
+  }
+}
+
+// Execute if run directly
+if (require.main === module) {
+  const tracker = new SessionTracker();
+  tracker.run();
+}
+
+module.exports = SessionTracker;
+```
+</CodeGroup>
+
+### Refactored Progress Tracker
+
+<CodeGroup>
+```javascript Modular Progress Tracker
+#!/usr/bin/env node
+// scripts/progress-tracker.js
+
+const path = require('node:path');
+const FileUtils = require('./lib/file-utils');
+const GitUtils = require('./lib/git-utils');
+const ProgressAnalyzer = require('./lib/progress-analyzer');
+
+class ProgressTracker {
+  constructor() {
+    this.projectRoot = path.dirname(__dirname);
+    this.developmentLogPath = path.join(this.projectRoot, 'DEVELOPMENT_LOG.md');
+    this.significantTools = ['Write', 'Edit', 'MultiEdit', 'Bash'];
+  }
+  
+  run() {
+    if (!this.shouldTrack()) {
+      return;
+    }
+    
+    try {
+      this.updateProgressLog();
+    } catch {
+      process.exit(0);
+    }
+  }
+  
+  shouldTrack() {
+    const args = process.argv.slice(2);
+    return args.length === 0 || args.some(arg => this.significantTools.includes(arg));
+  }
+  
+  updateProgressLog() {
+    const progressData = this.analyzeProgress();
+    const gitData = this.getGitData();
+    const entry = this.generateProgressEntry(progressData, gitData);
+    
+    FileUtils.safeWriteFile(this.developmentLogPath, entry, true);
+    console.log(`✓ Progress tracked: ${progressData.completionPercentage}% complete`);
+  }
+  
+  analyzeProgress() {
+    const analyzer = new ProgressAnalyzer(this.projectRoot);
+    return analyzer.analyze();
+  }
+  
+  getGitData() {
+    return {
+      recentCommits: GitUtils.getRecentCommits(this.projectRoot, 3),
+      currentBranch: GitUtils.getBranchName(this.projectRoot)
+    };
+  }
+  
+  generateProgressEntry(progressData, gitData) {
+    return `### Progress Update: ${new Date().toLocaleTimeString()}
+- **Phase 1 Completion**: ${progressData.completionPercentage}% (${progressData.completedTasks}/${progressData.totalTasks})
+- **Current Priority**: ${progressData.currentPriority}
+- **Branch**: ${gitData.currentBranch}
+- **Recent Changes**:
+\`\`\`
+${gitData.recentCommits}
+\`\`\`
+
+${this.generatePhaseBreakdown(progressData.phaseProgress)}
+`;
+  }
+  
+  generatePhaseBreakdown(phases) {
+    if (Object.keys(phases).length === 0) return '';
+    
+    let breakdown = '#### Phase Breakdown\n';
+    for (const [name, data] of Object.entries(phases)) {
+      breakdown += `- **${name}**: ${data.percentage}% (${data.completed}/${data.total})\n`;
+    }
+    
+    return breakdown + '\n';
+  }
+}
+
+// Execute if run directly
+if (require.main === module) {
+  const tracker = new ProgressTracker();
+  tracker.run();
+}
+
+module.exports = ProgressTracker;
+```
+</CodeGroup>
+
+## Testing Scripts
+
+### Unit Testing Setup
+
+<CodeGroup>
+```javascript Test Utilities
+// scripts/test/test-utils.js
+const fs = require('node:fs');
+const path = require('node:path');
+
+class TestUtils {
+  static createTempDir() {
+    const tempDir = path.join(__dirname, 'temp-' + Date.now());
+    fs.mkdirSync(tempDir, { recursive: true });
+    return tempDir;
+  }
+  
+  static cleanupTempDir(tempDir) {
+    if (fs.existsSync(tempDir)) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  }
+  
+  static createTestTodoFile(tempDir, content) {
+    const todoPath = path.join(tempDir, 'TODO_ROADMAP.md');
+    fs.writeFileSync(todoPath, content);
+    return todoPath;
+  }
+  
+  static mockGitRepo(tempDir) {
+    const gitDir = path.join(tempDir, '.git');
+    fs.mkdirSync(gitDir, { recursive: true });
+    
+    // Create minimal git structure for testing
+    fs.writeFileSync(path.join(gitDir, 'HEAD'), 'ref: refs/heads/main\n');
+  }
+}
+
+module.exports = TestUtils;
+```
+
+```javascript Session Tracker Tests
+// scripts/test/session-tracker.test.js
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const SessionTracker = require('../session-tracker');
+const TestUtils = require('./test-utils');
+
+describe('SessionTracker', () => {
+  let tempDir;
+  
+  beforeEach(() => {
+    tempDir = TestUtils.createTempDir();
+    process.chdir(tempDir);
+  });
+  
+  afterEach(() => {
+    TestUtils.cleanupTempDir(tempDir);
+  });
+  
+  it('should create initial development log', () => {
+    const tracker = new SessionTracker();
+    tracker.updateSessionLog();
+    
+    const logPath = path.join(tempDir, 'DEVELOPMENT_LOG.md');
+    assert(fs.existsSync(logPath));
+    
+    const content = fs.readFileSync(logPath, 'utf8');
+    assert(content.includes('# Development Log'));
+    assert(content.includes('Session Started:'));
+  });
+  
+  it('should append to existing log', () => {
+    const logPath = path.join(tempDir, 'DEVELOPMENT_LOG.md');
+    fs.writeFileSync(logPath, '# Existing Log\n\nContent\n');
+    
+    const tracker = new SessionTracker();
+    tracker.updateSessionLog();
+    
+    const content = fs.readFileSync(logPath, 'utf8');
+    assert(content.includes('# Existing Log'));
+    assert(content.includes('Session Started:'));
+  });
+});
+```
+</CodeGroup>
+
+### Integration Testing
+
+<CodeGroup>
+```bash Test Runner Script
+#!/bin/bash
+# scripts/test/run-tests.sh
+
+echo "Running Progress Tracking Tests..."
+
+# Setup test environment
+export NODE_ENV=test
+cd "$(dirname "$0")/.."
+
+# Run unit tests
+echo "Running unit tests..."
+node test/session-tracker.test.js
+node test/progress-tracker.test.js
+
+# Run integration tests
+echo "Running integration tests..."
+node test/integration.test.js
+
+# Test actual hook execution
+echo "Testing hook execution..."
+./session-tracker.js
+./progress-tracker.js Write test
+
+echo "All tests completed!"
+```
+</CodeGroup>
+
+## Debugging and Development Tools
+
+### Debug Mode Implementation
+
+<CodeGroup>
+```javascript Debug Logger
+// scripts/lib/debug.js
+class DebugLogger {
+  constructor() {
+    this.enabled = process.env.DEBUG_HOOKS === 'true';
+    this.startTime = Date.now();
+  }
+  
+  log(...args) {
+    if (!this.enabled) return;
+    
+    const timestamp = new Date().toISOString();
+    const elapsed = Date.now() - this.startTime;
+    console.log(`[DEBUG ${timestamp} +${elapsed}ms]`, ...args);
+  }
+  
+  time(label) {
+    if (!this.enabled) return;
+    console.time(`[DEBUG] ${label}`);
+  }
+  
+  timeEnd(label) {
+    if (!this.enabled) return;
+    console.timeEnd(`[DEBUG] ${label}`);
+  }
+  
+  object(label, obj) {
+    if (!this.enabled) return;
+    console.log(`[DEBUG] ${label}:`, JSON.stringify(obj, null, 2));
+  }
+}
+
+module.exports = new DebugLogger();
+```
+
+```javascript Usage in Scripts
+const debug = require('./lib/debug');
+
+class ProgressTracker {
+  run() {
+    debug.log('Starting progress tracker');
+    debug.time('total-execution');
+    
+    const args = process.argv.slice(2);
+    debug.object('command-args', args);
+    
+    if (!this.shouldTrack()) {
+      debug.log('Skipping tracking based on tool filter');
+      return;
+    }
+    
+    debug.time('progress-analysis');
+    const progressData = this.analyzeProgress();
+    debug.timeEnd('progress-analysis');
+    debug.object('progress-data', progressData);
+    
+    debug.timeEnd('total-execution');
+    debug.log('Progress tracker completed');
+  }
+}
+```
+</CodeGroup>
+
+### Development Workflow
+
+<Steps>
+  <Step title="Script Modification">
+    ```bash
+    # Enable debug mode for development
+    export DEBUG_HOOKS=true
+    
+    # Use nodemon for auto-restart during development
+    nodemon scripts/progress-tracker.js Write test-file.js
+    ```
+  </Step>
+  
+  <Step title="Testing Changes">
+    ```bash
+    # Test individual components
+    node scripts/test/progress-tracker.test.js
+    
+    # Test full workflow
+    DEBUG_HOOKS=true node scripts/session-tracker.js
+    DEBUG_HOOKS=true node scripts/progress-tracker.js Write Edit
+    ```
+  </Step>
+  
+  <Step title="Integration Testing">
+    ```bash
+    # Test with actual Claude Code
+    # Make a change to trigger hook
+    echo "test" > test-file.txt
+    
+    # Check generated logs
+    tail -f DEVELOPMENT_LOG.md
+    ```
+  </Step>
+</Steps>
+
+<Success>
+With this modular architecture and development setup, you can easily customize and extend the progress tracking system to meet your specific requirements while maintaining reliability and performance.
+</Success>

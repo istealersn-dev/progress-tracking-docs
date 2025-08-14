@@ -1,0 +1,386 @@
+---
+title: 'Best Practices'
+description: 'Recommended practices for optimal system performance and reliability'
+---
+
+# Best Practices
+
+Follow these best practices to ensure your automated progress tracking system runs smoothly and provides maximum value.
+
+## TODO Roadmap Structure
+
+### Consistent Checkbox Format
+
+Use the exact format below for automatic parsing:
+
+<CodeGroup>
+```markdown ✅ Correct Format
+# Roadmap
+
+## Phase 1
+- [ ] **T1.1** Task description
+- [x] **T1.2** Completed task  
+- [ ] **T1.3** Another task
+
+## Phase 2
+- [ ] **T2.1** Future task
+```
+
+```markdown ❌ Incorrect Format
+# Roadmap
+
+## Phase 1
+-[ ] T1.1 Task description    # Missing space
+- [X] T1.2 Completed task     # Capital X
+- [] T1.3 Another task        # Missing space in checkbox
+```
+</CodeGroup>
+
+### Key Requirements
+
+<CardGroup cols={2}>
+  <Card title="Pending Tasks" icon="square">
+    Use `- [ ]` for pending tasks (space between brackets)
+  </Card>
+  <Card title="Completed Tasks" icon="square-check">
+    Use `- [x]` for completed tasks (lowercase x)
+  </Card>
+  <Card title="Task IDs" icon="hashtag">
+    Include task IDs like `**T1.1**` for priority detection
+  </Card>
+  <Card title="Phase Organization" icon="layer-group">
+    Organize by phases for accurate progress calculation
+  </Card>
+</CardGroup>
+
+## Script Robustness
+
+### Always Include Error Handling
+
+<CodeGroup>
+```javascript ✅ Good: Robust Error Handling
+try {
+  const data = fs.readFileSync(filePath, 'utf8');
+  processData(data);
+} catch {
+  // Use defaults or skip operation
+  console.log('File not found, using defaults');
+}
+```
+
+```javascript ❌ Bad: Can Crash Claude Code
+const data = fs.readFileSync(filePath, 'utf8');
+processData(data);
+```
+</CodeGroup>
+
+### Silent Failure Pattern
+
+Always ensure scripts exit cleanly on errors:
+
+```javascript
+// Safe execution wrapper
+(() => {
+  try {
+    updateProgressLog();
+    console.log('✓ Progress updated');
+  } catch {
+    // Silent exit prevents Claude Code interruptions
+    process.exit(0);
+  }
+})();
+```
+
+## Performance Optimization
+
+### Limit Hook Execution Frequency
+
+<CodeGroup>
+```javascript Smart Tool Filtering
+// Only track significant operations
+const significantTools = ['Write', 'Edit', 'MultiEdit', 'Bash'];
+const shouldTrack = args.some(arg => significantTools.includes(arg));
+
+// Skip tracking for read-only operations
+if (!shouldTrack) {
+  process.exit(0);
+}
+```
+
+```javascript Rate Limiting
+// Prevent excessive hook execution
+const lockFile = path.join(projectRoot, '.progress-lock');
+const lockTimeout = 5000; // 5 seconds
+
+if (fs.existsSync(lockFile)) {
+  const lockTime = fs.statSync(lockFile).mtime.getTime();
+  if (Date.now() - lockTime < lockTimeout) {
+    process.exit(0); // Skip if recently run
+  }
+}
+
+// Create lock file
+fs.writeFileSync(lockFile, Date.now().toString());
+```
+</CodeGroup>
+
+### Optimize File Operations
+
+<CodeGroup>
+```javascript Efficient File Reading
+// Read files only when necessary
+let roadmapContent;
+function getRoadmapContent() {
+  if (!roadmapContent && fs.existsSync(todoRoadmapPath)) {
+    roadmapContent = fs.readFileSync(todoRoadmapPath, 'utf8');
+  }
+  return roadmapContent || '';
+}
+```
+
+```javascript Batched Updates
+// Batch multiple updates into single file write
+const updates = [];
+updates.push(sessionInfo);
+updates.push(progressInfo);
+
+// Single file write instead of multiple appends
+const combinedUpdate = updates.join('\n');
+fs.appendFileSync(logPath, combinedUpdate);
+```
+</CodeGroup>
+
+## Documentation Updates
+
+### Keep Auto-Updated Sections Clearly Marked
+
+<CodeGroup>
+```markdown ✅ Clear Section Marking
+## Development Status (Auto-Updated)
+- Last Session: 8/14/2025 at 11:00:12 PM
+- Phase 1 Progress: 75% Complete
+- Current Focus: User interface implementation
+- Next Priority: T1.3 Create user interface
+
+## Manual Documentation Section
+This section is maintained manually and won't be overwritten.
+```
+
+```markdown ❌ Unclear Section Boundaries
+## Development Status
+- Last Session: 8/14/2025 at 11:00:12 PM
+- Some manual notes mixed in here
+- Phase 1 Progress: 75% Complete
+```
+</CodeGroup>
+
+### Use Consistent Update Markers
+
+<CodeGroup>
+```javascript Consistent Markers
+const updateMarker = '(Auto-Updated)';
+const sectionPattern = new RegExp(`## Development Status ${updateMarker}[\\s\\S]*?(?=\\n## |$)`);
+
+// Always use the same marker for replacement
+claudeContent = claudeContent.replace(sectionPattern, newSection);
+```
+</CodeGroup>
+
+## Git Integration
+
+### Safe Git Operations
+
+<CodeGroup>
+```javascript Safe Git Commands
+function getRecentCommits() {
+  try {
+    const commits = execSync('git log --oneline -3', { 
+      cwd: projectRoot,
+      encoding: 'utf8',
+      timeout: 5000  // Timeout to prevent hanging
+    }).trim();
+    return commits;
+  } catch {
+    // Fallback for non-git projects
+    return 'No git repository detected';
+  }
+}
+```
+
+```javascript Git Repository Detection
+function isGitRepository() {
+  try {
+    execSync('git rev-parse --git-dir', { 
+      cwd: projectRoot, 
+      stdio: 'ignore' 
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+```
+</CodeGroup>
+
+### Read-Only Git Operations
+
+<Warning>
+Only use read-only git commands in hooks. Never modify the repository:
+</Warning>
+
+<CodeGroup>
+```javascript ✅ Safe Read-Only Operations
+// These are safe
+execSync('git log --oneline -3');
+execSync('git status --porcelain');
+execSync('git diff --name-only');
+execSync('git branch --show-current');
+```
+
+```javascript ❌ Never Use These
+// These modify the repository - never use in hooks
+execSync('git add .');
+execSync('git commit -m "message"');
+execSync('git push');
+execSync('git reset --hard');
+```
+</CodeGroup>
+
+## File Safety
+
+### Always Check File Existence
+
+<CodeGroup>
+```javascript Safe File Operations
+// Check existence before reading
+if (fs.existsSync(todoRoadmapPath)) {
+  const content = fs.readFileSync(todoRoadmapPath, 'utf8');
+  processContent(content);
+} else {
+  console.log('TODO roadmap not found, using defaults');
+  useDefaultValues();
+}
+```
+
+```javascript Atomic File Updates
+// For critical files, use atomic updates
+const tempFile = `${targetFile}.tmp`;
+fs.writeFileSync(tempFile, newContent);
+fs.renameSync(tempFile, targetFile); // Atomic on most filesystems
+```
+</CodeGroup>
+
+### Handle File Permissions
+
+<CodeGroup>
+```javascript Permission Checks
+function canWriteFile(filePath) {
+  try {
+    fs.accessSync(filePath, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Use before attempting writes
+if (canWriteFile(logPath)) {
+  fs.appendFileSync(logPath, entry);
+} else {
+  console.log('Cannot write to log file');
+}
+```
+</CodeGroup>
+
+## Monitoring and Debugging
+
+### Add Debug Logging
+
+<CodeGroup>
+```javascript Debug Mode
+const DEBUG = process.env.DEBUG_HOOKS === 'true';
+
+function debugLog(message) {
+  if (DEBUG) {
+    console.log(`[DEBUG] ${new Date().toISOString()}: ${message}`);
+  }
+}
+
+// Usage throughout scripts
+debugLog('Starting progress analysis');
+debugLog(`Found ${totalTasks} total tasks`);
+```
+
+```bash Enable Debug Mode
+DEBUG_HOOKS=true node scripts/progress-tracker.js
+```
+</CodeGroup>
+
+### Performance Monitoring
+
+<CodeGroup>
+```javascript Execution Time Tracking
+function timeExecution(fn, name) {
+  const start = Date.now();
+  try {
+    fn();
+  } catch (error) {
+    console.log(`[ERROR] ${name} failed:`, error.message);
+  } finally {
+    const duration = Date.now() - start;
+    if (duration > 1000) {
+      console.log(`[PERF] ${name} took ${duration}ms`);
+    }
+  }
+}
+
+// Usage
+timeExecution(updateProgressLog, 'Progress Update');
+```
+</CodeGroup>
+
+## Team Collaboration
+
+### Shared Configuration
+
+<CodeGroup>
+```json Team Settings Template
+{
+  "hooks": {
+    "user-prompt-submit-hook": "node scripts/session-tracker.js",
+    "tool-use-success-hook": "node scripts/progress-tracker.js"
+  },
+  "team": {
+    "shared_logs": true,
+    "notification_webhook": "https://hooks.slack.com/...",
+    "progress_threshold": 25
+  }
+}
+```
+</CodeGroup>
+
+### Documentation Standards
+
+<AccordionGroup>
+  <Accordion title="Naming Conventions">
+    - Use consistent task ID formats: `T1.1`, `T2.3`
+    - Phase names should be descriptive: "Foundation", "Enhancement", "Polish"
+    - Log file names should include dates for rotation
+  </Accordion>
+
+  <Accordion title="Progress Reporting">
+    - Update task status immediately when completed
+    - Include context in task descriptions
+    - Use priority indicators for critical tasks
+  </Accordion>
+
+  <Accordion title="Git Integration">
+    - Write descriptive commit messages
+    - Use conventional commit formats when possible
+    - Keep development branches up to date
+  </Accordion>
+</AccordionGroup>
+
+<Tip>
+Regular maintenance of your TODO roadmap and periodic script updates will ensure optimal performance and accuracy of your progress tracking system.
+</Tip>

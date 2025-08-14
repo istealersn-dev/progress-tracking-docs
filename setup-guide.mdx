@@ -1,0 +1,402 @@
+---
+title: 'Setup Guide'
+description: 'Complete step-by-step installation and configuration guide'
+---
+
+# Complete Setup Guide
+
+This comprehensive guide walks you through every step of setting up the automated progress tracking system.
+
+## Prerequisites
+
+<AccordionGroup>
+  <Accordion title="System Requirements">
+    - **Node.js 14+** - Required for running hook scripts
+    - **Claude Code CLI** - Must be installed and configured
+    - **Git** (Optional) - Recommended for commit history tracking
+    - **Text Editor** - For creating configuration files
+  </Accordion>
+
+  <Accordion title="Verify Prerequisites">
+    ```bash
+    # Check Node.js version
+    node --version
+    # Should show v14.0.0 or higher
+    
+    # Check Claude Code installation
+    claude --version
+    
+    # Check Git (optional)
+    git --version
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Installation Steps
+
+### Step 1: Create Project Structure
+
+<Steps>
+  <Step title="Create Script Directory">
+    ```bash
+    mkdir scripts
+    cd scripts
+    ```
+  </Step>
+
+  <Step title="Create Claude Configuration Directory">
+    ```bash
+    mkdir -p .claude
+    ```
+  </Step>
+</Steps>
+
+### Step 2: Create Session Tracker Script
+
+Create `scripts/session-tracker.js`:
+
+<CodeGroup>
+```javascript Complete Session Tracker
+#!/usr/bin/env node
+
+const fs = require('node:fs');
+const path = require('node:path');
+
+const projectRoot = path.dirname(__dirname);
+const developmentLogPath = path.join(projectRoot, 'DEVELOPMENT_LOG.md');
+const claudeMdPath = path.join(projectRoot, 'CLAUDE.md');
+
+function updateSessionLog() {
+  const timestamp = new Date().toISOString();
+  const sessionEntry = `
+## Session Started: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}
+- Timestamp: ${timestamp}
+- Status: Active
+
+`;
+  
+  // Create or append to development log
+  if (!fs.existsSync(developmentLogPath)) {
+    const initialContent = `# Development Log
+
+This file tracks development sessions and progress automatically via Claude Code hooks.
+${sessionEntry}`;
+    fs.writeFileSync(developmentLogPath, initialContent);
+  } else {
+    fs.appendFileSync(developmentLogPath, sessionEntry);
+  }
+  
+  // Update CLAUDE.md if exists
+  if (fs.existsSync(claudeMdPath)) {
+    let claudeContent = fs.readFileSync(claudeMdPath, 'utf8');
+    
+    const sessionSection = `
+## Development Status (Auto-Updated)
+- Last Session: ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}
+- Phase 1 Progress: 85% Complete
+- Current Focus: Active development session
+- Next Priority: Check TODO_ROADMAP.md for current tasks
+
+`;
+    
+    if (claudeContent.includes('## Development Status')) {
+      claudeContent = claudeContent.replace(
+        /## Development Status[\s\S]*?(?=\n## |$)/,
+        sessionSection.trim()
+      );
+    } else {
+      claudeContent += sessionSection;
+    }
+    
+    fs.writeFileSync(claudeMdPath, claudeContent);
+  }
+}
+
+// Safe execution wrapper
+(() => {
+  try {
+    updateSessionLog();
+    console.log('✓ Session tracking updated');
+  } catch {
+    process.exit(0);
+  }
+})();
+```
+</CodeGroup>
+
+### Step 3: Create Progress Tracker Script
+
+Create `scripts/progress-tracker.js`:
+
+<CodeGroup>
+```javascript Complete Progress Tracker
+#!/usr/bin/env node
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { execSync } = require('node:child_process');
+
+const projectRoot = path.dirname(__dirname);
+const developmentLogPath = path.join(projectRoot, 'DEVELOPMENT_LOG.md');
+
+function analyzeProgress() {
+  const todoRoadmapPath = path.join(projectRoot, 'TODO_ROADMAP.md');
+  
+  // Default values
+  let currentPriority = 'Check TODO_ROADMAP.md';
+  let totalTasks = 10;
+  let completedTasks = 0;
+  
+  if (fs.existsSync(todoRoadmapPath)) {
+    try {
+      const roadmapContent = fs.readFileSync(todoRoadmapPath, 'utf8');
+      
+      // Count completed tasks (checked boxes)
+      const checkedTasks = (roadmapContent.match(/- \[x\]/g) || []).length;
+      const totalP0Tasks = (roadmapContent.match(/- \[ \] \*\*T\d+\./g) || []).length;
+      
+      if (totalP0Tasks > 0) {
+        completedTasks = checkedTasks;
+        totalTasks = totalP0Tasks;
+      }
+      
+      // Find first unchecked task
+      const uncheckedMatch = roadmapContent.match(/- \[ \] \*\*([^*]+)\*\*/);
+      if (uncheckedMatch) {
+        currentPriority = uncheckedMatch[1];
+      }
+    } catch {
+      // Use defaults
+    }
+  }
+  
+  const completionPercentage = Math.round((completedTasks / totalTasks) * 100);
+  
+  return { completionPercentage, currentPriority, completedTasks, totalTasks };
+}
+
+function updateProgressLog() {
+  const { completionPercentage, currentPriority, completedTasks, totalTasks } = analyzeProgress();
+  
+  // Get git status
+  let recentChanges = 'No git repository';
+  try {
+    recentChanges = execSync('git log --oneline -3', { 
+      cwd: projectRoot, 
+      encoding: 'utf8' 
+    }).trim();
+  } catch {
+    // Ignore git errors
+  }
+  
+  const progressEntry = `### Progress Update: ${new Date().toLocaleTimeString()}
+- **Phase 1 Completion**: ${completionPercentage}% (${completedTasks}/${totalTasks})
+- **Current Priority**: ${currentPriority}
+- **Recent Changes**:
+\`\`\`
+${recentChanges}
+\`\`\`
+
+`;
+
+  // Append to development log
+  if (fs.existsSync(developmentLogPath)) {
+    fs.appendFileSync(developmentLogPath, progressEntry);
+  }
+  
+  console.log(`✓ Progress tracked: ${completionPercentage}% complete`);
+}
+
+// Only run if significant tool operations occurred
+const args = process.argv.slice(2);
+const significantTools = ['Write', 'Edit', 'MultiEdit', 'Bash'];
+const shouldTrack = args.length === 0 || args.some(arg => significantTools.includes(arg));
+
+if (shouldTrack) {
+  try {
+    updateProgressLog();
+  } catch {
+    process.exit(0);
+  }
+}
+```
+</CodeGroup>
+
+### Step 4: Make Scripts Executable
+
+```bash
+chmod +x scripts/session-tracker.js
+chmod +x scripts/progress-tracker.js
+```
+
+### Step 5: Configure Claude Code Hooks
+
+Create `.claude/settings.json`:
+
+<CodeGroup>
+```json Basic Configuration
+{
+  "hooks": {
+    "user-prompt-submit-hook": "node scripts/session-tracker.js",
+    "tool-use-success-hook": "node scripts/progress-tracker.js"
+  }
+}
+```
+
+```json Advanced Configuration
+{
+  "hooks": {
+    "user-prompt-submit-hook": "node scripts/session-tracker.js",
+    "tool-use-success-hook": "node scripts/progress-tracker.js"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git *)",
+      "Read",
+      "Write", 
+      "Edit"
+    ]
+  },
+  "settings": {
+    "auto_continue": false,
+    "show_thinking": true
+  }
+}
+```
+</CodeGroup>
+
+### Step 6: Create TODO Roadmap Template
+
+Create `TODO_ROADMAP.md`:
+
+<CodeGroup>
+```markdown Basic Roadmap Template
+# TODO Roadmap
+
+## Phase 1: Foundation
+
+- [ ] **T1.1** Setup project structure
+- [ ] **T1.2** Implement core functionality
+- [ ] **T1.3** Create user interface
+- [x] **T1.4** Add documentation (example completed task)
+
+## Phase 2: Enhancement
+
+- [ ] **T2.1** Add advanced features
+- [ ] **T2.2** Performance optimization
+- [ ] **T2.3** Testing and validation
+```
+
+```markdown Detailed Roadmap Template
+# Project TODO Roadmap
+
+## Phase 1: Core Implementation (Priority 0)
+
+### Infrastructure
+- [ ] **T1.1** Project setup and configuration
+- [ ] **T1.2** Development environment setup
+- [ ] **T1.3** CI/CD pipeline configuration
+
+### Core Features  
+- [ ] **T1.4** User authentication system
+- [ ] **T1.5** Database schema and models
+- [ ] **T1.6** API endpoint development
+- [x] **T1.7** Basic documentation (Completed)
+
+### UI/UX
+- [ ] **T1.8** Frontend framework setup
+- [ ] **T1.9** Core UI components
+- [ ] **T1.10** Responsive design implementation
+
+## Phase 2: Advanced Features (Priority 1)
+
+- [ ] **T2.1** Advanced user features
+- [ ] **T2.2** Performance optimization
+- [ ] **T2.3** Security enhancements
+- [ ] **T2.4** Monitoring and analytics
+
+## Phase 3: Polish & Launch (Priority 2)
+
+- [ ] **T3.1** Comprehensive testing
+- [ ] **T3.2** Performance benchmarking
+- [ ] **T3.3** Documentation finalization
+- [ ] **T3.4** Deployment preparation
+```
+</CodeGroup>
+
+## Testing Your Installation
+
+<Steps>
+  <Step title="Test Session Tracker">
+    ```bash
+    node scripts/session-tracker.js
+    ```
+    
+    **Expected Result:** `DEVELOPMENT_LOG.md` file is created with session entry
+  </Step>
+
+  <Step title="Test Progress Tracker">
+    ```bash
+    node scripts/progress-tracker.js Write Edit
+    ```
+    
+    **Expected Result:** Progress update appended to `DEVELOPMENT_LOG.md`
+  </Step>
+
+  <Step title="Verify Files Created">
+    ```bash
+    ls -la | grep -E "(DEVELOPMENT_LOG|TODO_ROADMAP)"
+    ```
+    
+    **Expected Files:**
+    - `DEVELOPMENT_LOG.md`
+    - `TODO_ROADMAP.md`
+  </Step>
+
+  <Step title="Test Claude Code Integration">
+    Start a Claude Code session and submit a prompt. Check that progress tracking activates automatically.
+  </Step>
+</Steps>
+
+## Troubleshooting Installation
+
+<AccordionGroup>
+  <Accordion title="Scripts Not Executing">
+    **Problem:** Hook scripts don't run when using Claude Code
+    
+    **Solutions:**
+    1. Verify `.claude/settings.json` exists and has correct syntax
+    2. Check script permissions: `ls -la scripts/`
+    3. Test scripts manually: `node scripts/session-tracker.js`
+    4. Ensure Node.js path is accessible: `which node`
+  </Accordion>
+
+  <Accordion title="Permission Errors">
+    **Problem:** Scripts fail with permission errors
+    
+    **Solutions:**
+    1. Make scripts executable: `chmod +x scripts/*.js`
+    2. Check file ownership: `ls -la scripts/`
+    3. Ensure write permissions in project directory
+  </Accordion>
+
+  <Accordion title="Progress Not Tracking">
+    **Problem:** Progress percentages remain at 0%
+    
+    **Solutions:**
+    1. Verify `TODO_ROADMAP.md` format matches examples
+    2. Use correct checkbox syntax: `- [ ]` and `- [x]`
+    3. Include task IDs: `**T1.1**`
+    4. Test parsing manually: `grep -E "- \[[ x]\]" TODO_ROADMAP.md`
+  </Accordion>
+</AccordionGroup>
+
+<Success>
+Your automated progress tracking system is now fully configured and ready to track all your Claude Code sessions!
+</Success>
+
+## Next Steps
+
+- Review [Best Practices](/best-practices) for optimal usage
+- Explore [Advanced Features](/advanced-features) for customization
+- Set up [Hook Configuration](/hook-configuration) for advanced scenarios

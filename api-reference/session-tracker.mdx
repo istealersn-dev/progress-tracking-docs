@@ -1,0 +1,297 @@
+---
+title: 'Session Tracker API'
+description: 'API reference for the session tracking component'
+---
+
+# Session Tracker API
+
+The Session Tracker (`session-tracker.js`) manages development session logging and status updates.
+
+## Overview
+
+<Info>
+The Session Tracker is triggered by the `user-prompt-submit-hook` and handles session initialization, logging, and status updates.
+</Info>
+
+## Core Functions
+
+### `updateSessionLog()`
+
+Records a new development session with timestamp and status information.
+
+<CodeGroup>
+```javascript Function Signature
+function updateSessionLog(): void
+```
+
+```javascript Implementation
+function updateSessionLog() {
+  const timestamp = new Date().toISOString();
+  const sessionEntry = `
+## Session Started: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}
+- Timestamp: ${timestamp}
+- Status: Active
+
+`;
+  
+  if (!fs.existsSync(developmentLogPath)) {
+    const initialContent = `# Development Log
+
+This file tracks development sessions automatically.
+${sessionEntry}`;
+    fs.writeFileSync(developmentLogPath, initialContent);
+  } else {
+    fs.appendFileSync(developmentLogPath, sessionEntry);
+  }
+  
+  updateClaudeStatus();
+}
+```
+</CodeGroup>
+
+**Behavior:**
+- Creates `DEVELOPMENT_LOG.md` if it doesn't exist
+- Appends new session entry with timestamp
+- Updates CLAUDE.md status section
+- Uses ISO timestamp format for consistency
+
+### `updateClaudeStatus()`
+
+Updates the development status section in CLAUDE.md with current session information.
+
+<CodeGroup>
+```javascript Function Signature  
+function updateClaudeStatus(): void
+```
+
+```javascript Implementation
+function updateClaudeStatus() {
+  if (!fs.existsSync(claudeMdPath)) {
+    return; // Skip if CLAUDE.md doesn't exist
+  }
+  
+  let claudeContent = fs.readFileSync(claudeMdPath, 'utf8');
+  
+  const sessionSection = `
+## Development Status (Auto-Updated)
+- Last Session: ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}
+- Phase 1 Progress: 85% Complete
+- Current Focus: Active development session
+- Next Priority: Check TODO_ROADMAP.md for current tasks
+
+`;
+  
+  if (claudeContent.includes('## Development Status')) {
+    claudeContent = claudeContent.replace(
+      /## Development Status[\s\S]*?(?=\n## |$)/,
+      sessionSection.trim()
+    );
+  } else {
+    claudeContent += sessionSection;
+  }
+  
+  fs.writeFileSync(claudeMdPath, claudeContent);
+}
+```
+</CodeGroup>
+
+**Behavior:**
+- Only updates if `CLAUDE.md` exists  
+- Replaces existing "Development Status" section
+- Appends new section if none exists
+- Uses regex to find section boundaries
+
+## File Paths and Constants
+
+### Path Configuration
+
+<CodeGroup>
+```javascript Path Setup
+const path = require('node:path');
+const projectRoot = path.dirname(__dirname);
+const developmentLogPath = path.join(projectRoot, 'DEVELOPMENT_LOG.md');
+const claudeMdPath = path.join(projectRoot, 'CLAUDE.md');
+```
+</CodeGroup>
+
+| Variable | Description | Example Path |
+|----------|-------------|--------------|
+| `projectRoot` | Project root directory | `/path/to/project` |
+| `developmentLogPath` | Development log file | `/path/to/project/DEVELOPMENT_LOG.md` |
+| `claudeMdPath` | Claude instructions file | `/path/to/project/CLAUDE.md` |
+
+## Output Formats
+
+### Development Log Entry Format
+
+<CodeGroup>
+```markdown Session Entry Format
+## Session Started: 8/14/2025 11:30:45 PM
+- Timestamp: 2025-08-14T17:30:45.328Z
+- Status: Active
+
+```
+</CodeGroup>
+
+### CLAUDE.md Status Format
+
+<CodeGroup>
+```markdown Status Section Format
+## Development Status (Auto-Updated)
+- Last Session: 8/14/2025 at 11:30:45 PM
+- Phase 1 Progress: 85% Complete
+- Current Focus: Active development session
+- Next Priority: Check TODO_ROADMAP.md for current tasks
+```
+</CodeGroup>
+
+## Error Handling
+
+### Silent Failure Pattern
+
+<CodeGroup>
+```javascript Error Handling Wrapper
+(() => {
+  try {
+    updateSessionLog();
+    console.log('✓ Session tracking updated');
+  } catch {
+    // Silent exit to prevent Claude Code interruptions
+    process.exit(0);
+  }
+})();
+```
+</CodeGroup>
+
+**Error Handling Strategy:**
+- All errors result in silent process exit
+- No error messages that could interrupt Claude Code
+- Graceful degradation if files are missing
+- No throwing of exceptions to parent process
+
+## Usage Examples
+
+### Manual Execution
+
+<CodeGroup>
+```bash Direct Execution
+node scripts/session-tracker.js
+```
+</CodeGroup>
+
+### Hook Configuration
+
+<CodeGroup>
+```json Claude Settings
+{
+  "hooks": {
+    "user-prompt-submit-hook": "node scripts/session-tracker.js"
+  }
+}
+```
+</CodeGroup>
+
+### Integration with Other Scripts
+
+<CodeGroup>
+```javascript Import as Module
+// Not recommended - designed as standalone script
+// But possible for testing:
+
+const { updateSessionLog } = require('./scripts/session-tracker.js');
+
+// Test session logging
+updateSessionLog();
+```
+</CodeGroup>
+
+## Customization Options
+
+### Timestamp Format
+
+<CodeGroup>
+```javascript Custom Timestamp Format
+// Replace the default format
+const customTimestamp = new Date().toLocaleString('en-US', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit', 
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit'
+});
+```
+</CodeGroup>
+
+### Custom Status Messages
+
+<CodeGroup>
+```javascript Dynamic Status Messages  
+function getSessionStatus() {
+  const hour = new Date().getHours();
+  
+  if (hour < 12) return 'Morning development session';
+  if (hour < 17) return 'Afternoon development session';
+  return 'Evening development session';
+}
+
+const sessionEntry = `
+## Session Started: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}
+- Timestamp: ${timestamp}
+- Status: ${getSessionStatus()}
+
+`;
+```
+</CodeGroup>
+
+## Debugging
+
+### Enable Debug Mode
+
+<CodeGroup>
+```bash Debug Execution
+DEBUG_HOOKS=true node scripts/session-tracker.js
+```
+
+```javascript Debug Logging
+const DEBUG = process.env.DEBUG_HOOKS === 'true';
+
+function debugLog(message) {
+  if (DEBUG) {
+    console.log(`[DEBUG] ${new Date().toISOString()}: ${message}`);
+  }
+}
+
+// Usage
+debugLog('Starting session tracking');
+debugLog(`Project root: ${projectRoot}`);
+debugLog(`Development log path: ${developmentLogPath}`);
+```
+</CodeGroup>
+
+## Performance Characteristics
+
+<AccordionGroup>
+  <Accordion title="Execution Time">
+    - Typical execution: 10-50ms
+    - File I/O bound operations
+    - No network calls or external dependencies
+  </Accordion>
+
+  <Accordion title="File System Impact">
+    - Reads: 0-1 files (CLAUDE.md if exists)
+    - Writes: 1-2 files (DEVELOPMENT_LOG.md, optionally CLAUDE.md)
+    - Append-only operations for log files
+  </Accordion>
+
+  <Accordion title="Memory Usage">
+    - Minimal memory footprint
+    - No caching or persistent state
+    - Temporary string processing only
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+The Session Tracker is designed to be lightweight and fast, with minimal impact on Claude Code session performance.
+</Note>

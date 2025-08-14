@@ -1,0 +1,151 @@
+---
+title: 'Token Safety Design'
+description: 'Understanding why this system consumes zero API tokens'
+---
+
+# Token Safety Design
+
+## Why This System is Token-Safe
+
+The core principle of token safety is **separation of concerns** - all progress tracking operations happen outside of Claude's context using pure Node.js file operations.
+
+<CodeGroup>
+```javascript ✅ TOKEN-SAFE: Pure Node.js Operations
+const fs = require('node:fs');
+const progressData = fs.readFileSync('TODO_ROADMAP.md', 'utf8');
+
+// Local file operations - no API calls
+const progress = calculateProgress(progressData);
+fs.writeFileSync('progress.log', progress);
+```
+
+```javascript ❌ TOKEN-EXPENSIVE: API Calls
+const response = await claude.analyze(progressData);
+// This would consume tokens!
+```
+</CodeGroup>
+
+## Safety Mechanisms
+
+### 1. No Network Calls
+
+<Info>
+All operations use Node.js `fs` module for local file manipulation only.
+</Info>
+
+- No HTTP requests or API calls
+- No access to Claude's context or memory
+- Pure local file manipulation
+
+### 2. Separate Process Execution
+
+```bash
+# Hooks run as independent processes
+node scripts/session-tracker.js    # Separate from Claude
+node scripts/progress-tracker.js   # Separate from Claude
+```
+
+- Hooks run as independent Node.js processes
+- Cannot trigger additional Claude API calls
+- Isolated from Claude's memory and context
+
+### 3. Built-in Spam Prevention
+
+<CodeGroup>
+```javascript Smart Filtering
+// Only track significant operations
+const significantTools = ['Write', 'Edit', 'MultiEdit', 'Bash'];
+const shouldTrack = args.some(arg => significantTools.includes(arg));
+
+if (!shouldTrack) {
+  process.exit(0); // Skip tracking
+}
+```
+
+```javascript Rate Limiting
+// Prevent excessive hook execution
+const lastRun = getLastRunTime();
+const timeSinceLastRun = Date.now() - lastRun;
+
+if (timeSinceLastRun < 1000) { // 1 second minimum
+  process.exit(0);
+}
+```
+</CodeGroup>
+
+### 4. Silent Failure Pattern
+
+<CodeGroup>
+```javascript Error Handling
+try {
+  updateProgressLog();
+} catch {
+  // Silently exit to prevent Claude Code interruptions
+  process.exit(0);
+}
+```
+
+```javascript Graceful Degradation
+// Multi-layer error protection
+if (fs.existsSync(todoRoadmapPath)) {
+  // Process roadmap
+} else {
+  // Use default values - never crash
+  const defaultProgress = { completed: 0, total: 1 };
+}
+```
+</CodeGroup>
+
+## Token Cost Comparison
+
+<Warning>
+Traditional progress tracking methods that use Claude for analysis can be expensive:
+</Warning>
+
+| Method | Token Cost | Our System |
+|--------|------------|------------|
+| Claude analyzes TODO files | ~500-1000 tokens per analysis | **0 tokens** |
+| Claude generates progress reports | ~200-500 tokens per report | **0 tokens** |
+| Claude updates documentation | ~300-800 tokens per update | **0 tokens** |
+
+## Technical Architecture
+
+```mermaid
+graph TD
+    A[User Prompt] --> B[Claude Code Session]
+    B --> C[Hook Trigger]
+    C --> D[Node.js Process]
+    D --> E[File System Operations]
+    E --> F[Updated Documentation]
+    
+    D -.->|No API Calls| G[Claude Context]
+    E -.->|Zero Tokens| H[Token Counter]
+    
+    style D fill:#e1f5fe
+    style E fill:#e8f5e8
+    style G fill:#ffebee
+    style H fill:#fff3e0
+```
+
+## Verification
+
+You can verify the token safety by monitoring your usage:
+
+<Steps>
+  <Step title="Monitor Token Usage">
+    Check your Claude API usage before and after using the system
+  </Step>
+  <Step title="Review Hook Logs">
+    ```bash
+    # Hooks only show local file operations
+    DEBUG_HOOKS=true node scripts/progress-tracker.js
+    ```
+  </Step>
+  <Step title="Test Offline">
+    The system works completely offline - no internet required for tracking
+  </Step>
+</Steps>
+
+<Tip>
+The system maintains full functionality even with no internet connection, proving it makes zero external API calls.
+</Tip>

@@ -1,0 +1,347 @@
+---
+title: 'File Structure'
+description: 'Understanding the file organization and generated outputs'
+---
+
+# File Structure
+
+Learn about the file organization, generated outputs, and how different components interact within the progress tracking system.
+
+## Project Layout
+
+<FileTree>
+  <FileTree.Folder name="project-root" defaultOpen>
+    <FileTree.Folder name=".claude" defaultOpen>
+      <FileTree.File name="settings.json" />
+    </FileTree.Folder>
+    <FileTree.Folder name="scripts" defaultOpen>
+      <FileTree.File name="session-tracker.js" />
+      <FileTree.File name="progress-tracker.js" />
+    </FileTree.Folder>
+    <FileTree.File name="TODO_ROADMAP.md" />
+    <FileTree.File name="DEVELOPMENT_LOG.md" />
+    <FileTree.File name="CLAUDE.md" />
+    <FileTree.File name="README.md" />
+  </FileTree.Folder>
+</FileTree>
+
+## Configuration Files
+
+### `.claude/settings.json`
+
+<Card title="Purpose" icon="gear">
+Claude Code hook configuration and permissions
+</Card>
+
+<CodeGroup>
+```json Basic Configuration
+{
+  "hooks": {
+    "user-prompt-submit-hook": "node scripts/session-tracker.js",
+    "tool-use-success-hook": "node scripts/progress-tracker.js"
+  }
+}
+```
+
+```json Advanced Configuration
+{
+  "hooks": {
+    "user-prompt-submit-hook": "node scripts/session-tracker.js",
+    "tool-use-success-hook": "node scripts/progress-tracker.js"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git *)",
+      "Read",
+      "Write", 
+      "Edit"
+    ]
+  }
+}
+```
+</CodeGroup>
+
+**Key Properties:**
+- `hooks` - Defines when and how scripts execute
+- `permissions` - Controls which tools Claude can use
+- Location must be `.claude/settings.json` relative to project root
+
+## Script Files
+
+### `scripts/session-tracker.js`
+
+<Card title="Purpose" icon="clock">
+Tracks development session starts and manages session history
+</Card>
+
+**Key Features:**
+- Creates/updates `DEVELOPMENT_LOG.md`
+- Updates development status in `CLAUDE.md`
+- Logs session timestamps and status
+- Runs on every user prompt submission
+
+**File Size:** ~2-3KB  
+**Dependencies:** Node.js built-ins only (`fs`, `path`)
+
+### `scripts/progress-tracker.js`
+
+<Card title="Purpose" icon="chart-line">
+Analyzes TODO roadmaps and tracks development progress
+</Card>
+
+**Key Features:**
+- Parses `TODO_ROADMAP.md` for completion status
+- Calculates progress percentages
+- Integrates git commit history
+- Filters for significant tool operations only
+
+**File Size:** ~3-4KB  
+**Dependencies:** Node.js built-ins (`fs`, `path`, `child_process`)
+
+## Documentation Files
+
+### `TODO_ROADMAP.md` (User-Maintained)
+
+<Card title="Purpose" icon="list-check">
+Project roadmap with checkbox-based task tracking
+</Card>
+
+<CodeGroup>
+```markdown Standard Format
+# TODO Roadmap
+
+## Phase 1: Foundation
+
+- [ ] **T1.1** Setup project structure
+- [ ] **T1.2** Implement core functionality  
+- [x] **T1.3** Create documentation
+- [ ] **T1.4** Add user interface
+
+## Phase 2: Enhancement
+
+- [ ] **T2.1** Add advanced features
+- [ ] **T2.2** Performance optimization
+```
+</CodeGroup>
+
+**Requirements:**
+- Use `- [ ]` for pending tasks and `- [x]` for completed
+- Include task IDs like `**T1.1**` for priority detection
+- Organize by phases for progress calculation
+- User maintains this file manually
+
+### `DEVELOPMENT_LOG.md` (Auto-Generated)
+
+<Card title="Purpose" icon="file-text">
+Automatically generated log of development sessions and progress
+</Card>
+
+<CodeGroup>
+```markdown Generated Content
+# Development Log
+
+This file tracks development sessions and progress automatically via Claude Code hooks.
+
+## Session Started: 8/14/2025 11:30:45 PM
+- Timestamp: 2025-08-14T17:30:45.328Z
+- Status: Active
+
+### Progress Update: 11:30:50 PM
+- **Phase 1 Completion**: 75% (3/4)
+- **Current Priority**: T1.4 Add user interface
+- **Recent Changes**:
+```
+feat: Add progress tracking system
+docs: Update documentation
+fix: Resolve configuration issues
+```
+
+## Session Started: 8/14/2025 2:15:30 PM
+- Timestamp: 2025-08-14T09:15:30.182Z
+- Status: Active
+
+### Progress Update: 2:15:35 PM
+- **Phase 1 Completion**: 50% (2/4)
+- **Current Priority**: T1.2 Implement core functionality
+- **Recent Changes**:
+```
+initial: Project setup
+feat: Add basic structure
+```
+```
+</CodeGroup>
+
+**Generated Sections:**
+- Session entries with timestamps
+- Progress updates with percentages
+- Current priority tasks
+- Git commit history
+- **Never edit manually** - content is overwritten
+
+### `CLAUDE.md` (Partially Auto-Updated)
+
+<Card title="Purpose" icon="robot">
+Project instructions for Claude with auto-updated status section
+</Card>
+
+<CodeGroup>
+```markdown Mixed Content
+# Project Instructions
+
+This is the main project documentation that guides Claude's understanding of the project.
+
+## Manual Documentation Section
+This section contains project-specific instructions, requirements, and context that you maintain manually.
+
+## Development Status (Auto-Updated)
+- Last Session: 8/14/2025 at 11:30:45 PM
+- Phase 1 Progress: 75% Complete
+- Current Focus: Active development session
+- Next Priority: T1.4 Add user interface
+
+## More Manual Sections
+Additional sections you maintain manually will not be affected by the auto-updates.
+```
+</CodeGroup>
+
+**Auto-Updated Section:**
+- Only the "Development Status (Auto-Updated)" section is modified
+- All other content remains untouched
+- Section is created if it doesn't exist
+- Uses regex replacement to update specific section only
+
+## Generated File Examples
+
+### Session Log Entry
+
+<CodeGroup>
+```markdown Session Entry Format
+## Session Started: 8/14/2025 11:30:45 PM
+- Timestamp: 2025-08-14T17:30:45.328Z
+- Status: Active
+
+```
+</CodeGroup>
+
+**Fields:**
+- **Date/Time:** Local formatted date and time
+- **Timestamp:** ISO 8601 UTC timestamp
+- **Status:** Always "Active" for new sessions
+
+### Progress Update Entry
+
+<CodeGroup>
+```markdown Progress Entry Format
+### Progress Update: 11:30:50 PM
+- **Phase 1 Completion**: 75% (3/4)
+- **Current Priority**: T1.4 Add user interface
+- **Recent Changes**:
+```
+feat: Add progress tracking system
+docs: Update documentation  
+fix: Resolve configuration issues
+```
+
+```
+</CodeGroup>
+
+**Fields:**
+- **Time:** Local time of update
+- **Completion:** Percentage and fraction (completed/total)
+- **Priority:** Next unchecked task from roadmap
+- **Changes:** Last 3 git commits in code block
+
+## File Permissions
+
+### Recommended Permissions
+
+<CodeGroup>
+```bash Permission Setup
+# Scripts should be executable
+chmod +x scripts/*.js
+
+# Documentation files should be readable/writable
+chmod 644 *.md
+
+# Configuration should be readable
+chmod 644 .claude/settings.json
+```
+</CodeGroup>
+
+### Permission Requirements
+
+| File | Read | Write | Execute | Owner |
+|------|------|-------|---------|-------|
+| `scripts/*.js` | ✅ | ✅ | ✅ | User |
+| `*.md` | ✅ | ✅ | ❌ | User |  
+| `.claude/settings.json` | ✅ | ❌ | ❌ | User |
+
+## Backup and Recovery
+
+### Important Files to Backup
+
+<Card title="Critical Files (Backup Required)" icon="shield">
+- `TODO_ROADMAP.md` - User-maintained project roadmap
+- `CLAUDE.md` - Project instructions (except auto-updated section)
+- `.claude/settings.json` - Hook configuration
+- `scripts/*.js` - Custom tracking logic
+</Card>
+
+<Card title="Generated Files (No Backup Needed)" icon="refresh">
+- `DEVELOPMENT_LOG.md` - Automatically regenerated
+- Auto-updated sections in `CLAUDE.md` - Regenerated on next session
+</Card>
+
+### Recovery Procedures
+
+<AccordionGroup>
+  <Accordion title="Lost Development Log">
+    The development log will be automatically recreated on the next Claude Code session. No manual intervention required.
+  </Accordion>
+
+  <Accordion title="Corrupted Scripts">
+    Re-download the scripts from the setup guide or restore from backup. Scripts are stateless and can be replaced without data loss.
+  </Accordion>
+
+  <Accordion title="Missing Configuration">
+    Recreate `.claude/settings.json` with the basic hook configuration. The system will resume tracking on the next session.
+  </Accordion>
+</AccordionGroup>
+
+## File Size Considerations
+
+### Typical File Sizes
+
+| File | Initial Size | Growth Rate | Typical Max Size |
+|------|--------------|-------------|------------------|
+| `TODO_ROADMAP.md` | 1-5KB | Slow (user-driven) | 10-50KB |
+| `DEVELOPMENT_LOG.md` | 0KB | ~200 bytes/session | 50-500KB |
+| `CLAUDE.md` | Variable | Slow (user-driven) | 10-100KB |
+| Scripts | ~3KB each | None | ~3KB each |
+
+### Log Rotation (Optional)
+
+<CodeGroup>
+```bash Manual Log Rotation
+# Archive old log (monthly)
+mv DEVELOPMENT_LOG.md "logs/DEVELOPMENT_LOG_$(date +%Y-%m).md"
+
+# System will create new log automatically
+```
+
+```javascript Automatic Log Rotation (Advanced)
+// Add to progress-tracker.js
+const logStats = fs.statSync(developmentLogPath);
+const logSizeMB = logStats.size / (1024 * 1024);
+
+if (logSizeMB > 5) { // Rotate after 5MB
+  const timestamp = new Date().toISOString().slice(0, 10);
+  const archivePath = `DEVELOPMENT_LOG_${timestamp}.md`;
+  fs.renameSync(developmentLogPath, archivePath);
+}
+```
+</CodeGroup>
+
+<Success>
+This file structure provides a clean separation between user-maintained configuration and automatically generated progress tracking, ensuring both flexibility and reliability.
+</Success>

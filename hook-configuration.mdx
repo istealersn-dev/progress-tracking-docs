@@ -1,0 +1,428 @@
+---
+title: 'Hook Configuration'
+description: 'Advanced hook configuration and customization options'
+---
+
+# Hook Configuration
+
+Learn how to configure and customize Claude Code hooks for optimal progress tracking.
+
+## Available Hook Types
+
+Claude Code supports several hook types for different events:
+
+<CardGroup cols={2}>
+  <Card title="user-prompt-submit-hook" icon="paper-plane">
+    Runs when user submits a prompt to Claude
+  </Card>
+  <Card title="tool-use-success-hook" icon="check-circle">
+    Runs after successful tool execution
+  </Card>
+  <Card title="tool-use-error-hook" icon="exclamation-triangle">
+    Runs after tool execution fails
+  </Card>
+  <Card title="session-start-hook" icon="play">
+    Runs when Claude Code session starts
+  </Card>
+  <Card title="session-end-hook" icon="stop">
+    Runs when Claude Code session ends
+  </Card>
+</CardGroup>
+
+## Basic Configuration
+
+### Minimal Setup
+
+<CodeGroup>
+```json Basic Configuration
+{
+  "hooks": {
+    "user-prompt-submit-hook": "node scripts/session-tracker.js",
+    "tool-use-success-hook": "node scripts/progress-tracker.js"
+  }
+}
+```
+
+```json Windows Configuration  
+{
+  "hooks": {
+    "user-prompt-submit-hook": "node.exe scripts/session-tracker.js",
+    "tool-use-success-hook": "node.exe scripts/progress-tracker.js"
+  }
+}
+```
+</CodeGroup>
+
+### Advanced Configuration
+
+<CodeGroup>
+```json Complete Configuration
+{
+  "hooks": {
+    "user-prompt-submit-hook": "node scripts/session-tracker.js",
+    "tool-use-success-hook": "node scripts/progress-tracker.js $TOOL_NAME $TOOL_ARGS",
+    "tool-use-error-hook": "node scripts/error-handler.js $TOOL_NAME $ERROR_MESSAGE",
+    "session-end-hook": "node scripts/session-cleanup.js"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(git *)",
+      "Read",
+      "Write", 
+      "Edit",
+      "MultiEdit"
+    ]
+  },
+  "settings": {
+    "auto_continue": false,
+    "show_thinking": true
+  }
+}
+```
+</CodeGroup>
+
+## Hook Arguments and Variables
+
+### Available Variables
+
+Hook commands can use these environment variables:
+
+<AccordionGroup>
+  <Accordion title="$TOOL_NAME">
+    The name of the tool that was used (e.g., "Write", "Edit", "Bash")
+    
+    ```javascript
+    // Access in Node.js script
+    const toolName = process.argv[2];
+    console.log(`Tool used: ${toolName}`);
+    ```
+  </Accordion>
+
+  <Accordion title="$TOOL_ARGS">
+    Arguments passed to the tool
+    
+    ```javascript
+    // Parse tool arguments
+    const toolArgs = process.argv.slice(3);
+    console.log(`Tool args:`, toolArgs);
+    ```
+  </Accordion>
+
+  <Accordion title="$ERROR_MESSAGE">
+    Error message (only for error hooks)
+    
+    ```javascript
+    // Handle tool errors
+    const errorMessage = process.argv[2];
+    logError(errorMessage);
+    ```
+  </Accordion>
+</AccordionGroup>
+
+### Using Hook Arguments
+
+<CodeGroup>
+```javascript Filter by Tool Type
+// progress-tracker.js with tool filtering
+const args = process.argv.slice(2);
+const significantTools = ['Write', 'Edit', 'MultiEdit', 'Bash'];
+
+// Check if current tool is significant
+const toolName = args[0];
+const shouldTrack = !toolName || significantTools.includes(toolName);
+
+if (!shouldTrack) {
+  console.log(`Skipping tracking for tool: ${toolName}`);
+  process.exit(0);
+}
+```
+
+```javascript Conditional Logic Based on Tools
+// Different behavior per tool
+const toolName = process.argv[2];
+
+switch (toolName) {
+  case 'Write':
+  case 'Edit':
+    trackCodeChanges();
+    break;
+  case 'Bash':
+    trackCommandExecution();
+    break;
+  default:
+    trackGeneralActivity();
+}
+```
+</CodeGroup>
+
+## Hook Execution Context
+
+### Process Environment
+
+<Info>
+Hooks run as separate processes with access to:
+</Info>
+
+- **Project Directory**: Current working directory is the project root
+- **Environment Variables**: Standard shell environment
+- **File System**: Full read/write access to project files
+- **Git Repository**: Access to git history and status
+- **Command Line Tools**: Can execute system commands
+
+### Security Considerations
+
+<Warning>
+Hooks have broad system access. Follow these security practices:
+</Warning>
+
+<AccordionGroup>
+  <Accordion title="Input Validation">
+    Always validate and sanitize inputs from hook arguments:
+    
+    ```javascript
+    const toolName = process.argv[2];
+    
+    // Validate tool name
+    const allowedTools = ['Write', 'Edit', 'MultiEdit', 'Bash', 'Read'];
+    if (toolName && !allowedTools.includes(toolName)) {
+      console.log('Unknown tool name');
+      process.exit(0);
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="File Path Safety">
+    Restrict file operations to the project directory:
+    
+    ```javascript
+    const path = require('node:path');
+    
+    function safeFilePath(filePath) {
+      const resolved = path.resolve(filePath);
+      const projectRoot = path.resolve('.');
+      
+      if (!resolved.startsWith(projectRoot)) {
+        throw new Error('File path outside project directory');
+      }
+      
+      return resolved;
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="Command Execution">
+    Be cautious with dynamic command execution:
+    
+    ```javascript
+    // ✅ Safe: Predefined commands
+    const allowedCommands = {
+      'git-log': 'git log --oneline -3',
+      'git-status': 'git status --porcelain'
+    };
+    
+    // ❌ Dangerous: Dynamic commands
+    const userCommand = process.argv[2];
+    execSync(userCommand); // Never do this
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Advanced Hook Patterns
+
+### Conditional Hook Execution
+
+<CodeGroup>
+```javascript Time-Based Conditions
+// Only run during business hours
+const hour = new Date().getHours();
+if (hour < 9 || hour > 17) {
+  console.log('Outside business hours, skipping');
+  process.exit(0);
+}
+```
+
+```javascript Project State Conditions
+// Only run if project is in development phase
+const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+if (packageJson.scripts && !packageJson.scripts.dev) {
+  console.log('Not a development project, skipping');
+  process.exit(0);
+}
+```
+
+```javascript Load-Based Conditions
+// Skip if system load is too high
+const os = require('os');
+const loadAvg = os.loadavg()[0];
+if (loadAvg > 2.0) {
+  console.log('System load too high, skipping');
+  process.exit(0);
+}
+```
+</CodeGroup>
+
+### Multi-Hook Workflows
+
+<CodeGroup>
+```json Coordinated Hooks
+{
+  "hooks": {
+    "user-prompt-submit-hook": "node scripts/session-start.js",
+    "tool-use-success-hook": "node scripts/activity-tracker.js $TOOL_NAME",
+    "session-end-hook": "node scripts/session-summary.js"
+  }
+}
+```
+
+```javascript Session State Management
+// session-start.js
+const sessionId = Date.now().toString();
+fs.writeFileSync('.session-id', sessionId);
+
+// activity-tracker.js  
+const sessionId = fs.readFileSync('.session-id', 'utf8');
+logActivity(sessionId, toolName);
+
+// session-summary.js
+const sessionId = fs.readFileSync('.session-id', 'utf8');
+generateSummary(sessionId);
+fs.unlinkSync('.session-id');
+```
+</CodeGroup>
+
+### Error Handling Hooks
+
+<CodeGroup>
+```javascript Error Recovery Hook
+// error-handler.js
+const toolName = process.argv[2];
+const errorMessage = process.argv[3];
+
+const errorLog = {
+  timestamp: new Date().toISOString(),
+  tool: toolName,
+  error: errorMessage,
+  sessionId: getSessionId()
+};
+
+// Log error for analysis
+fs.appendFileSync('errors.json', JSON.stringify(errorLog) + '\n');
+
+// Attempt recovery actions
+if (toolName === 'Bash') {
+  console.log('Bash command failed, checking git status');
+  // Could trigger git status check
+}
+```
+</CodeGroup>
+
+## Hook Testing and Debugging
+
+### Testing Hooks Independently
+
+<CodeGroup>
+```bash Manual Hook Testing
+# Test session tracker
+node scripts/session-tracker.js
+
+# Test progress tracker with tool simulation
+node scripts/progress-tracker.js Write "file.js"
+
+# Test error handler
+node scripts/error-handler.js Bash "Command not found"
+```
+
+```javascript Mock Hook Environment
+// test-hooks.js
+process.argv = ['node', 'test-hooks.js', 'Write', 'test-file.js'];
+
+// Run your hook script
+require('./scripts/progress-tracker.js');
+```
+</CodeGroup>
+
+### Debug Configuration
+
+<CodeGroup>
+```json Debug Mode Configuration
+{
+  "hooks": {
+    "user-prompt-submit-hook": "DEBUG_HOOKS=true node scripts/session-tracker.js",
+    "tool-use-success-hook": "DEBUG_HOOKS=true node scripts/progress-tracker.js $TOOL_NAME"
+  }
+}
+```
+
+```javascript Debug Logging in Scripts
+const DEBUG = process.env.DEBUG_HOOKS === 'true';
+
+function debugLog(...args) {
+  if (DEBUG) {
+    console.log('[DEBUG]', new Date().toISOString(), ...args);
+  }
+}
+
+// Use throughout your scripts
+debugLog('Hook started with args:', process.argv);
+debugLog('Project root:', projectRoot);
+```
+</CodeGroup>
+
+## Performance Optimization
+
+### Hook Execution Speed
+
+<CodeGroup>
+```javascript Fast File Operations
+// Cache file contents to avoid repeated reads
+let todoRoadmapCache = null;
+let cacheTime = 0;
+
+function getTodoRoadmap() {
+  const now = Date.now();
+  if (!todoRoadmapCache || (now - cacheTime) > 60000) { // 1 minute cache
+    todoRoadmapCache = fs.readFileSync('TODO_ROADMAP.md', 'utf8');
+    cacheTime = now;
+  }
+  return todoRoadmapCache;
+}
+```
+
+```javascript Async Operations Where Possible
+// Use async file operations for non-critical writes
+const util = require('util');
+const writeFile = util.promisify(fs.writeFile);
+
+// Don't wait for completion
+writeFile('logs/activity.log', data).catch(() => {
+  // Ignore errors for non-critical logging
+});
+```
+</CodeGroup>
+
+### Resource Management
+
+<CodeGroup>
+```javascript Memory Cleanup
+// Clean up large variables
+function processLargeFile() {
+  let content = fs.readFileSync('large-file.txt', 'utf8');
+  const result = analyzeContent(content);
+  
+  content = null; // Help GC
+  return result;
+}
+```
+
+```javascript Process Timeout
+// Ensure hooks don't run too long
+setTimeout(() => {
+  console.log('Hook timeout, exiting');
+  process.exit(0);
+}, 30000); // 30 second timeout
+```
+</CodeGroup>
+
+<Success>
+With these advanced hook configurations, you can create a highly customized and efficient progress tracking system that adapts to your specific workflow needs.
+</Success>

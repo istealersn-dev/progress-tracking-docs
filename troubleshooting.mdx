@@ -1,0 +1,475 @@
+---
+title: 'Troubleshooting'
+description: 'Common issues and solutions for the progress tracking system'
+---
+
+# Troubleshooting Guide
+
+This guide covers the most common issues you might encounter and their solutions.
+
+## Common Issues
+
+### 1. Hooks Not Running
+
+<Accordion title="Symptoms">
+- No progress updates in `DEVELOPMENT_LOG.md`
+- `CLAUDE.md` not updating session timestamps
+- No console output from hook scripts
+</Accordion>
+
+<Accordion title="Diagnosis">
+```bash
+# Check hook configuration
+cat .claude/settings.json
+
+# Test scripts manually
+node scripts/session-tracker.js
+node scripts/progress-tracker.js
+
+# Check Node.js installation
+node --version
+which node
+```
+</Accordion>
+
+<Accordion title="Solutions">
+<Steps>
+  <Step title="Verify Configuration File">
+    Ensure `.claude/settings.json` exists and has correct syntax:
+    ```json
+    {
+      "hooks": {
+        "user-prompt-submit-hook": "node scripts/session-tracker.js",
+        "tool-use-success-hook": "node scripts/progress-tracker.js"
+      }
+    }
+    ```
+  </Step>
+  
+  <Step title="Check Script Permissions">
+    ```bash
+    chmod +x scripts/*.js
+    ls -la scripts/
+    ```
+  </Step>
+  
+  <Step title="Verify Node.js Path">
+    ```bash
+    # If 'node' is not in PATH, use full path
+    which node
+    # Update settings.json with full path if needed
+    ```
+  </Step>
+  
+  <Step title="Test Claude Code Hook System">
+    Create a simple test hook to verify the system works:
+    ```json
+    {
+      "hooks": {
+        "user-prompt-submit-hook": "echo 'Hook test successful' >> hook-test.log"
+      }
+    }
+    ```
+  </Step>
+</Steps>
+</Accordion>
+
+### 2. Script Errors Breaking Claude Code
+
+<Accordion title="Symptoms">
+- Claude Code becomes unresponsive
+- Error messages about hook failures
+- Claude Code session terminates unexpectedly
+</Accordion>
+
+<Accordion title="Diagnosis">
+```bash
+# Run scripts manually to see errors
+node scripts/session-tracker.js
+node scripts/progress-tracker.js Write
+
+# Check for syntax errors
+node -c scripts/session-tracker.js
+node -c scripts/progress-tracker.js
+```
+</Accordion>
+
+<Accordion title="Solutions">
+<CodeGroup>
+```javascript Add Comprehensive Error Handling
+// Wrap entire script execution
+(() => {
+  try {
+    updateProgressLog();
+    console.log('✓ Success');
+  } catch (error) {
+    // Log error but don't crash
+    console.error('Error:', error.message);
+    process.exit(0);
+  }
+})();
+```
+
+```javascript Validate Dependencies
+// Check required modules
+try {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { execSync } = require('node:child_process');
+} catch (error) {
+  console.error('Missing required modules');
+  process.exit(0);
+}
+```
+
+```javascript Safe File Operations
+// Always check file existence
+function safeReadFile(filePath, defaultContent = '') {
+  try {
+    return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : defaultContent;
+  } catch {
+    return defaultContent;
+  }
+}
+```
+</CodeGroup>
+</Accordion>
+
+### 3. Progress Percentage Incorrect
+
+<Accordion title="Symptoms">
+- Progress shows 0% when tasks are completed
+- Current priority not updating
+- Completion percentage doesn't match actual progress
+</Accordion>
+
+<Accordion title="Diagnosis">
+```bash
+# Check TODO roadmap format
+grep -E "- \[[ x]\]" TODO_ROADMAP.md
+
+# Count checkboxes manually
+echo "Pending tasks:"
+grep -c "- \[ \]" TODO_ROADMAP.md
+echo "Completed tasks:"  
+grep -c "- \[x\]" TODO_ROADMAP.md
+
+# Test regex patterns
+node -e "
+const fs = require('fs');
+const content = fs.readFileSync('TODO_ROADMAP.md', 'utf8');
+console.log('Checked:', (content.match(/- \[x\]/g) || []).length);
+console.log('Total:', (content.match(/- \[ \]/g) || []).length);
+"
+```
+</Accordion>
+
+<Accordion title="Solutions">
+<Steps>
+  <Step title="Fix Checkbox Format">
+    Ensure correct spacing and format:
+    ```markdown
+    ✅ Correct:
+    - [ ] **T1.1** Task description
+    - [x] **T1.2** Completed task
+    
+    ❌ Wrong:
+    -[ ] Task without space
+    - [X] Capital X
+    - [] Missing space in checkbox
+    ```
+  </Step>
+  
+  <Step title="Update Regex Patterns">
+    If using custom task formats, update the regex in `progress-tracker.js`:
+    ```javascript
+    // Adjust regex to match your format
+    const checkedTasks = (roadmapContent.match(/- \[x\]/gi) || []).length;
+    const totalTasks = (roadmapContent.match(/- \[[ x]\]/gi) || []).length;
+    ```
+  </Step>
+  
+  <Step title="Add Debug Output">
+    Temporarily add debug logging:
+    ```javascript
+    console.log('Roadmap content preview:', roadmapContent.substring(0, 200));
+    console.log('Checked matches:', roadmapContent.match(/- \[x\]/g));
+    console.log('Total matches:', roadmapContent.match(/- \[ \]/g));
+    ```
+  </Step>
+</Steps>
+</Accordion>
+
+### 4. Git Commands Failing
+
+<Accordion title="Symptoms">
+- "No git repository" appearing when git exists
+- Hook execution errors related to git
+- Git commands timing out
+</Accordion>
+
+<Accordion title="Diagnosis">
+```bash
+# Test git commands in project directory
+cd /path/to/project
+git log --oneline -3
+git status
+
+# Check git repository status
+git rev-parse --git-dir
+
+# Test git command with timeout
+timeout 5s git log --oneline -3
+```
+</Accordion>
+
+<Accordion title="Solutions">
+<CodeGroup>
+```javascript Robust Git Integration
+function getGitInfo() {
+  // Check if git repository exists
+  try {
+    execSync('git rev-parse --git-dir', { 
+      cwd: projectRoot, 
+      stdio: 'ignore' 
+    });
+  } catch {
+    return 'No git repository';
+  }
+  
+  // Get recent commits with timeout
+  try {
+    const commits = execSync('git log --oneline -3', { 
+      cwd: projectRoot,
+      encoding: 'utf8',
+      timeout: 5000
+    }).trim();
+    return commits || 'No commits found';
+  } catch {
+    return 'Git command failed';
+  }
+}
+```
+
+```javascript Initialize Git Repository
+// Optional: Initialize git if not present
+function ensureGitRepository() {
+  try {
+    execSync('git rev-parse --git-dir', { 
+      cwd: projectRoot, 
+      stdio: 'ignore' 
+    });
+  } catch {
+    console.log('Initializing git repository...');
+    execSync('git init', { cwd: projectRoot });
+  }
+}
+```
+</CodeGroup>
+</Accordion>
+
+### 5. File Permission Issues
+
+<Accordion title="Symptoms">
+- "EACCES: permission denied" errors
+- Scripts can't create or write to files
+- Log files not updating
+</Accordion>
+
+<Accordion title="Diagnosis">
+```bash
+# Check file permissions
+ls -la DEVELOPMENT_LOG.md TODO_ROADMAP.md
+ls -la scripts/
+
+# Check directory permissions
+ls -ld .
+ls -ld scripts/
+
+# Test write permissions
+touch test-write.txt && rm test-write.txt
+```
+</Accordion>
+
+<Accordion title="Solutions">
+<Steps>
+  <Step title="Fix Script Permissions">
+    ```bash
+    chmod +x scripts/*.js
+    chmod 644 *.md
+    ```
+  </Step>
+  
+  <Step title="Check Directory Ownership">
+    ```bash
+    # If needed, change ownership
+    sudo chown -R $USER:$USER .
+    ```
+  </Step>
+  
+  <Step title="Add Permission Checks">
+    ```javascript
+    function canWrite(filePath) {
+      try {
+        fs.accessSync(path.dirname(filePath), fs.constants.W_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    
+    if (!canWrite(developmentLogPath)) {
+      console.log('Cannot write to log directory');
+      process.exit(0);
+    }
+    ```
+  </Step>
+</Steps>
+</Accordion>
+
+## Debug Mode
+
+Enable detailed logging for troubleshooting:
+
+<CodeGroup>
+```bash Enable Debug Mode
+DEBUG_HOOKS=true node scripts/session-tracker.js
+DEBUG_HOOKS=true node scripts/progress-tracker.js
+```
+
+```javascript Add Debug Logging to Scripts
+const DEBUG = process.env.DEBUG_HOOKS === 'true';
+
+function debugLog(message) {
+  if (DEBUG) {
+    const timestamp = new Date().toISOString();
+    console.log(`[DEBUG ${timestamp}] ${message}`);
+  }
+}
+
+// Use throughout scripts
+debugLog('Starting session tracking');
+debugLog(`Project root: ${projectRoot}`);
+debugLog(`Log path: ${developmentLogPath}`);
+```
+</CodeGroup>
+
+## Log Analysis
+
+### Monitor Hook Execution
+
+<CodeGroup>
+```bash Watch Development Log
+# Monitor log updates in real-time
+tail -f DEVELOPMENT_LOG.md
+
+# Check recent session updates
+grep "Session Started" DEVELOPMENT_LOG.md | tail -5
+
+# Verify progress updates
+grep "Progress Update" DEVELOPMENT_LOG.md | tail -3
+```
+
+```bash Analyze Hook Performance
+# Count hook executions
+grep -c "Session tracking updated" hook-debug.log
+grep -c "Progress tracked" hook-debug.log
+
+# Check for errors
+grep -i "error\|fail" hook-debug.log
+```
+</CodeGroup>
+
+### System Health Check
+
+Create a diagnostic script to check system health:
+
+<CodeGroup>
+```javascript Diagnostic Script
+#!/usr/bin/env node
+// scripts/diagnostic.js
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { execSync } = require('node:child_process');
+
+const projectRoot = path.dirname(__dirname);
+
+console.log('=== Progress Tracking System Diagnostic ===\n');
+
+// Check Node.js
+try {
+  const nodeVersion = process.version;
+  console.log(`✓ Node.js: ${nodeVersion}`);
+} catch {
+  console.log('❌ Node.js: Not available');
+}
+
+// Check files
+const requiredFiles = [
+  '.claude/settings.json',
+  'scripts/session-tracker.js',
+  'scripts/progress-tracker.js',
+  'TODO_ROADMAP.md'
+];
+
+requiredFiles.forEach(file => {
+  const filePath = path.join(projectRoot, file);
+  if (fs.existsSync(filePath)) {
+    console.log(`✓ ${file}: Exists`);
+  } else {
+    console.log(`❌ ${file}: Missing`);
+  }
+});
+
+// Check git
+try {
+  execSync('git --version', { stdio: 'ignore' });
+  console.log('✓ Git: Available');
+  
+  try {
+    execSync('git rev-parse --git-dir', { cwd: projectRoot, stdio: 'ignore' });
+    console.log('✓ Git repository: Initialized');
+  } catch {
+    console.log('⚠ Git repository: Not initialized');
+  }
+} catch {
+  console.log('❌ Git: Not available');
+}
+
+// Test script execution
+try {
+  execSync('node scripts/session-tracker.js', { cwd: projectRoot, stdio: 'ignore' });
+  console.log('✓ Session tracker: Working');
+} catch {
+  console.log('❌ Session tracker: Failed');
+}
+
+console.log('\n=== Diagnostic Complete ===');
+```
+
+```bash Run Diagnostic
+node scripts/diagnostic.js
+```
+</CodeGroup>
+
+## Getting Help
+
+<CardGroup cols={2}>
+  <Card title="Check Documentation" icon="book">
+    Review the [Setup Guide](/setup-guide) and [Best Practices](/best-practices) for detailed instructions.
+  </Card>
+  <Card title="Enable Debug Mode" icon="bug">
+    Use `DEBUG_HOOKS=true` to get detailed logging output from scripts.
+  </Card>
+  <Card title="Test Components" icon="flask">
+    Test individual components (scripts, git, file permissions) in isolation.
+  </Card>
+  <Card title="Community Support" icon="users">
+    Share your configuration and error messages when asking for help.
+  </Card>
+</CardGroup>
+
+<Warning>
+If you're still experiencing issues after following this guide, consider temporarily disabling hooks while debugging by removing the `.claude/settings.json` file.
+</Warning>

@@ -1,0 +1,149 @@
+---
+title: 'Quickstart'
+description: 'Get up and running'
+---
+
+Get your automated progress tracking system running in just 5 minutes.
+
+## Prerequisites
+
+<Steps>
+  <Step title="Node.js 14+">
+    Ensure you have Node.js 14 or higher installed
+    ```bash
+    node --version
+    ```
+  </Step>
+  <Step title="Claude Code CLI">
+    Have Claude Code CLI setup and working
+  </Step>
+  <Step title="Git Repository (Optional)">
+    Recommended for commit history tracking
+  </Step>
+</Steps>
+
+## Installation
+
+<Steps>
+  <Step title="Create Script Directory">
+    ```bash
+    mkdir scripts
+    ```
+  </Step>
+  
+  <Step title="Download Scripts">
+    Create the two main tracking scripts:
+    
+    **scripts/session-tracker.js**
+    ```javascript
+    #!/usr/bin/env node
+    
+    const fs = require('node:fs');
+    const path = require('node:path');
+    
+    const projectRoot = path.dirname(__dirname);
+    const developmentLogPath = path.join(projectRoot, 'DEVELOPMENT_LOG.md');
+    
+    function updateSessionLog() {
+      const timestamp = new Date().toISOString();
+      const sessionEntry = `
+    ## Session Started: ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}
+    - Timestamp: ${timestamp}
+    - Status: Active
+    
+    `;
+      
+      // Create or append to development log
+      if (!fs.existsSync(developmentLogPath)) {
+        const initialContent = `# Development Log
+    
+    This file tracks development sessions automatically.
+    ${sessionEntry}`;
+        fs.writeFileSync(developmentLogPath, initialContent);
+      } else {
+        fs.appendFileSync(developmentLogPath, sessionEntry);
+      }
+    }
+    
+    // Safe execution wrapper
+    (() => {
+      try {
+        updateSessionLog();
+        console.log('✓ Session tracking updated');
+      } catch {
+        process.exit(0);
+      }
+    })();
+    ```
+  </Step>
+
+  <Step title="Make Scripts Executable">
+    ```bash
+    chmod +x scripts/session-tracker.js
+    chmod +x scripts/progress-tracker.js
+    ```
+  </Step>
+
+  <Step title="Configure Claude Code Hooks">
+    Create `.claude/settings.json`:
+    ```json
+    {
+      "hooks": {
+        "user-prompt-submit-hook": "node scripts/session-tracker.js",
+        "tool-use-success-hook": "node scripts/progress-tracker.js"
+      }
+    }
+    ```
+  </Step>
+
+  <Step title="Create TODO Roadmap">
+    Create `TODO_ROADMAP.md`:
+    ```markdown
+    # TODO Roadmap
+    
+    ## Phase 1: Foundation
+    
+    - [ ] **T1.1** Setup project structure
+    - [ ] **T1.2** Implement core functionality
+    - [ ] **T1.3** Create user interface
+    - [x] **T1.4** Add documentation
+    
+    ## Phase 2: Enhancement
+    
+    - [ ] **T2.1** Add advanced features
+    - [ ] **T2.2** Performance optimization
+    ```
+  </Step>
+</Steps>
+
+## Test Your Setup
+
+<Steps>
+  <Step title="Test Session Tracker">
+    ```bash
+    node scripts/session-tracker.js
+    ```
+    Check that `DEVELOPMENT_LOG.md` was created.
+  </Step>
+
+  <Step title="Test Progress Tracker">
+    ```bash
+    node scripts/progress-tracker.js Write Edit
+    ```
+    Verify progress updates appear in the log.
+  </Step>
+
+  <Step title="Start Using Claude Code">
+    Your progress tracking is now active! Every Claude Code session will be automatically tracked.
+  </Step>
+</Steps>
+
+<Success>
+  Your automated progress tracking system is now running! All development sessions will be automatically logged with zero token cost.
+</Success>
+
+## What's Next?
+
+- Learn about [Token Safety Design](/token-safety) to understand why this system costs zero tokens
+- Explore [Best Practices](/best-practices) for optimal setup
+- Check out [Advanced Features](/advanced-features) for customization options

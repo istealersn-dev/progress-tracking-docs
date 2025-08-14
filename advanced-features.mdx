@@ -1,0 +1,529 @@
+---
+title: 'Advanced Features'
+description: 'Advanced customization and extension capabilities'
+---
+
+# Advanced Features
+
+Explore advanced customization options and extension capabilities for power users and teams.
+
+## Custom Progress Metrics
+
+### Code Quality Metrics
+
+<CodeGroup>
+```javascript Code Analysis Extension
+function analyzeCodeQuality() {
+  const metrics = {
+    linesOfCode: countLinesOfCode(),
+    testCoverage: getTestCoverage(),
+    codeComplexity: calculateComplexity(),
+    documentationCoverage: getDocumentationCoverage()
+  };
+  
+  return metrics;
+}
+
+function countLinesOfCode() {
+  try {
+    const result = execSync(`find . -name "*.js" -o -name "*.ts" -o -name "*.py" | xargs wc -l | tail -1`);
+    const totalLines = parseInt(result.toString().trim().split(' ')[0]);
+    return totalLines || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function getTestCoverage() {
+  try {
+    // Example: Parse Jest coverage report
+    if (fs.existsSync('coverage/coverage-summary.json')) {
+      const coverage = JSON.parse(fs.readFileSync('coverage/coverage-summary.json', 'utf8'));
+      return coverage.total.lines.pct;
+    }
+  } catch {
+    return 0;
+  }
+}
+```
+</CodeGroup>
+
+### Project Health Dashboard
+
+<CodeGroup>
+```javascript Health Metrics
+function generateHealthMetrics() {
+  const health = {
+    buildStatus: getBuildStatus(),
+    testResults: getTestResults(),
+    dependencyUpdates: checkDependencyUpdates(),
+    securityVulnerabilities: checkSecurityIssues()
+  };
+  
+  const healthScore = calculateHealthScore(health);
+  
+  const healthEntry = `### Project Health: ${new Date().toLocaleTimeString()}
+- **Overall Score**: ${healthScore}/100
+- **Build Status**: ${health.buildStatus}
+- **Test Coverage**: ${health.testResults.coverage}%
+- **Dependencies**: ${health.dependencyUpdates.outdated} outdated
+- **Security**: ${health.securityVulnerabilities.high} high-risk issues
+
+`;
+  
+  return healthEntry;
+}
+```
+</CodeGroup>
+
+## Team Collaboration Features
+
+### Shared Progress Dashboard
+
+<CodeGroup>
+```javascript Team Status Generator
+function generateTeamDashboard() {
+  const teamData = {
+    lastSession: getLastSessionTime(),
+    activeContributors: getActiveContributors(),
+    completionPercentage: getCompletionPercentage(),
+    blockers: getBlockedTasks(),
+    recentCommits: getRecentCommits(10),
+    upcomingDeadlines: getUpcomingDeadlines()
+  };
+  
+  // Generate team status file
+  const dashboard = `# Team Progress Dashboard
+Generated: ${new Date().toISOString()}
+
+## Current Status
+- **Overall Progress**: ${teamData.completionPercentage}%
+- **Active Contributors**: ${teamData.activeContributors.length}
+- **Blocked Tasks**: ${teamData.blockers.length}
+
+## Recent Activity
+${teamData.recentCommits.map(commit => `- ${commit}`).join('\n')}
+
+## Upcoming Deadlines
+${teamData.upcomingDeadlines.map(deadline => `- **${deadline.date}**: ${deadline.task}`).join('\n')}
+`;
+
+  fs.writeFileSync('TEAM_DASHBOARD.md', dashboard);
+  return teamData;
+}
+```
+</CodeGroup>
+
+### Notification System
+
+<CodeGroup>
+```javascript Slack Integration
+function notifyTeam(progressData) {
+  if (!process.env.SLACK_WEBHOOK_URL) return;
+  
+  const milestoneReached = progressData.completionPercentage > 0 && 
+                          progressData.completionPercentage % 25 === 0;
+  
+  if (milestoneReached) {
+    const payload = {
+      text: `🎉 Project milestone reached: ${progressData.completionPercentage}% complete!`,
+      attachments: [{
+        color: 'good',
+        fields: [
+          {
+            title: 'Current Priority',
+            value: progressData.currentPriority,
+            short: true
+          },
+          {
+            title: 'Completed Tasks',
+            value: `${progressData.completedTasks}/${progressData.totalTasks}`,
+            short: true
+          }
+        ]
+      }]
+    };
+    
+    // Note: This would require network access - use external webhook service
+    console.log('Team notification payload:', JSON.stringify(payload, null, 2));
+  }
+}
+```
+
+```javascript Email Notifications
+function generateEmailDigest() {
+  const today = new Date().toISOString().slice(0, 10);
+  const progressSummary = analyzeProgress();
+  const recentActivity = getRecentActivity();
+  
+  const emailContent = `
+Subject: Daily Progress Digest - ${today}
+
+## Progress Summary
+- Completion: ${progressSummary.completionPercentage}%
+- Current Priority: ${progressSummary.currentPriority}
+- Tasks Completed Today: ${recentActivity.tasksCompleted}
+
+## Recent Commits
+${recentActivity.commits.map(commit => `- ${commit}`).join('\n')}
+
+## Next Steps
+${progressSummary.nextTasks.map(task => `- ${task}`).join('\n')}
+`;
+
+  fs.writeFileSync(`email-digest-${today}.txt`, emailContent);
+  console.log(`Email digest generated: email-digest-${today}.txt`);
+}
+```
+</CodeGroup>
+
+## External Tool Integration
+
+### JIRA Integration
+
+<CodeGroup>
+```javascript JIRA Sync (Conceptual)
+function syncWithJira() {
+  const roadmapTasks = parseRoadmapTasks();
+  const jiraMapping = loadJiraMapping(); // Load task ID to JIRA ticket mapping
+  
+  roadmapTasks.forEach(task => {
+    const jiraTicket = jiraMapping[task.id];
+    if (jiraTicket && task.completed) {
+      // Log JIRA update (don't actually make API calls in hooks)
+      console.log(`JIRA Sync: Mark ${jiraTicket} as completed`);
+      
+      // Write to sync queue for external processor
+      const syncData = {
+        ticket: jiraTicket,
+        status: 'completed',
+        timestamp: new Date().toISOString()
+      };
+      
+      fs.appendFileSync('jira-sync-queue.json', JSON.stringify(syncData) + '\n');
+    }
+  });
+}
+```
+
+```json JIRA Mapping File
+{
+  "T1.1": "PROJ-123",
+  "T1.2": "PROJ-124", 
+  "T1.3": "PROJ-125",
+  "T2.1": "PROJ-201",
+  "T2.2": "PROJ-202"
+}
+```
+</CodeGroup>
+
+### GitHub Issues Integration
+
+<CodeGroup>
+```javascript GitHub Issues Sync
+function syncGitHubIssues() {
+  const completedTasks = getCompletedTasks();
+  const issueMapping = loadGitHubMapping();
+  
+  completedTasks.forEach(task => {
+    const issueNumber = issueMapping[task.id];
+    if (issueNumber) {
+      // Generate GitHub CLI command for external execution
+      const command = `gh issue close ${issueNumber} --comment "Completed via automated progress tracking"`;
+      
+      fs.appendFileSync('github-commands.sh', command + '\n');
+    }
+  });
+  
+  console.log('GitHub sync commands generated in github-commands.sh');
+}
+```
+</CodeGroup>
+
+## Conditional Hook Execution
+
+### Environment-Based Conditions
+
+<CodeGroup>
+```javascript Environment Conditional Logic
+function shouldExecuteHook() {
+  const env = process.env.NODE_ENV || 'development';
+  const hour = new Date().getHours();
+  const dayOfWeek = new Date().getDay();
+  
+  // Skip on weekends in production
+  if (env === 'production' && (dayOfWeek === 0 || dayOfWeek === 6)) {
+    return false;
+  }
+  
+  // Skip during off-hours in production
+  if (env === 'production' && (hour < 8 || hour > 18)) {
+    return false;
+  }
+  
+  // Always run in development
+  if (env === 'development') {
+    return true;
+  }
+  
+  return true;
+}
+
+// Use at start of scripts
+if (!shouldExecuteHook()) {
+  console.log('Skipping hook execution based on environment conditions');
+  process.exit(0);
+}
+```
+</CodeGroup>
+
+### Project Phase Detection
+
+<CodeGroup>
+```javascript Phase-Based Execution
+function detectProjectPhase() {
+  const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+  const gitTags = execSync('git tag --list', { encoding: 'utf8' }).trim().split('\n');
+  
+  if (packageJson.version.includes('alpha') || packageJson.version.includes('beta')) {
+    return 'development';
+  }
+  
+  if (gitTags.some(tag => tag.startsWith('v1.'))) {
+    return 'maintenance';
+  }
+  
+  return 'development';
+}
+
+function phaseSpecificTracking() {
+  const phase = detectProjectPhase();
+  
+  switch (phase) {
+    case 'development':
+      trackDevelopmentMetrics();
+      break;
+    case 'testing':
+      trackTestingMetrics();
+      break;
+    case 'deployment':
+      trackDeploymentMetrics();
+      break;
+    case 'maintenance':
+      trackMaintenanceMetrics();
+      break;
+  }
+}
+```
+</CodeGroup>
+
+## Performance Monitoring
+
+### Hook Performance Tracking
+
+<CodeGroup>
+```javascript Performance Profiler
+class PerformanceProfiler {
+  constructor() {
+    this.metrics = {};
+  }
+  
+  start(operation) {
+    this.metrics[operation] = {
+      start: process.hrtime.bigint(),
+      memory: process.memoryUsage()
+    };
+  }
+  
+  end(operation) {
+    if (!this.metrics[operation]) return;
+    
+    const metric = this.metrics[operation];
+    const duration = Number(process.hrtime.bigint() - metric.start) / 1000000; // ms
+    const currentMemory = process.memoryUsage();
+    
+    const result = {
+      operation,
+      duration: `${duration.toFixed(2)}ms`,
+      memoryDelta: {
+        rss: currentMemory.rss - metric.memory.rss,
+        heapUsed: currentMemory.heapUsed - metric.memory.heapUsed
+      }
+    };
+    
+    this.logPerformance(result);
+    delete this.metrics[operation];
+  }
+  
+  logPerformance(result) {
+    if (result.duration > 100) { // Log slow operations
+      console.log(`[PERF] ${result.operation}: ${result.duration}`);
+      
+      const perfLog = `${new Date().toISOString()}: ${JSON.stringify(result)}\n`;
+      fs.appendFileSync('.performance.log', perfLog);
+    }
+  }
+}
+
+// Usage throughout scripts
+const profiler = new PerformanceProfiler();
+
+profiler.start('progress-analysis');
+const progress = analyzeProgress();
+profiler.end('progress-analysis');
+
+profiler.start('git-operations');
+const gitInfo = getGitInfo();
+profiler.end('git-operations');
+```
+</CodeGroup>
+
+### System Resource Monitoring
+
+<CodeGroup>
+```javascript Resource Monitor
+function checkSystemResources() {
+  const os = require('os');
+  
+  const resources = {
+    loadAverage: os.loadavg()[0],
+    freeMemory: os.freemem() / (1024 * 1024 * 1024), // GB
+    cpuCount: os.cpus().length,
+    uptime: os.uptime() / 3600 // hours
+  };
+  
+  // Skip execution if system is under heavy load
+  if (resources.loadAverage > 2.0 || resources.freeMemory < 0.5) {
+    console.log('System under load, skipping heavy operations');
+    return false;
+  }
+  
+  return true;
+}
+```
+</CodeGroup>
+
+## Custom Report Generation
+
+### Weekly Summary Reports
+
+<CodeGroup>
+```javascript Weekly Report Generator
+function generateWeeklyReport() {
+  const weekAgo = new Date();
+  weekAgo.setDate(weekAgo.getDate() - 7);
+  
+  const report = {
+    period: `${weekAgo.toDateString()} - ${new Date().toDateString()}`,
+    sessions: getSessionsInPeriod(weekAgo),
+    progress: getProgressInPeriod(weekAgo),
+    commits: getCommitsInPeriod(weekAgo),
+    blockers: getBlockersEncountered(weekAgo)
+  };
+  
+  const reportMarkdown = `# Weekly Development Report
+**Period:** ${report.period}
+
+## Progress Summary
+- **Sessions**: ${report.sessions.length} development sessions
+- **Progress**: +${report.progress.gained}% this week
+- **Commits**: ${report.commits.length} commits
+- **Blockers**: ${report.blockers.length} issues encountered
+
+## Detailed Metrics
+### Most Active Days
+${report.sessions.map(day => `- ${day.date}: ${day.sessionCount} sessions`).join('\n')}
+
+### Key Accomplishments  
+${report.progress.milestones.map(milestone => `- ✅ ${milestone}`).join('\n')}
+
+### Technical Debt
+${report.blockers.map(blocker => `- ⚠️ ${blocker.description}`).join('\n')}
+`;
+
+  const filename = `weekly-report-${new Date().toISOString().slice(0, 10)}.md`;
+  fs.writeFileSync(filename, reportMarkdown);
+  
+  console.log(`Weekly report generated: ${filename}`);
+  return filename;
+}
+```
+</CodeGroup>
+
+### Progress Trend Analysis
+
+<CodeGroup>
+```javascript Trend Analyzer
+function analyzeTrends() {
+  const logContent = fs.readFileSync('DEVELOPMENT_LOG.md', 'utf8');
+  const progressUpdates = logContent.match(/\*\*Phase 1 Completion\*\*: (\d+)%/g) || [];
+  
+  const progressData = progressUpdates.map(match => {
+    const percentage = parseInt(match.match(/(\d+)%/)[1]);
+    return percentage;
+  });
+  
+  if (progressData.length < 2) return null;
+  
+  const trend = {
+    current: progressData[progressData.length - 1],
+    previous: progressData[progressData.length - 2],
+    change: progressData[progressData.length - 1] - progressData[progressData.length - 2],
+    velocity: calculateVelocity(progressData),
+    projectedCompletion: projectCompletion(progressData)
+  };
+  
+  return trend;
+}
+
+function calculateVelocity(progressData) {
+  if (progressData.length < 3) return 0;
+  
+  const recent = progressData.slice(-5); // Last 5 data points
+  let totalChange = 0;
+  
+  for (let i = 1; i < recent.length; i++) {
+    totalChange += recent[i] - recent[i-1];
+  }
+  
+  return totalChange / (recent.length - 1);
+}
+```
+</CodeGroup>
+
+## Advanced Configuration
+
+### Multi-Environment Setup
+
+<CodeGroup>
+```json Development Environment
+{
+  "hooks": {
+    "user-prompt-submit-hook": "DEBUG_HOOKS=true node scripts/session-tracker.js",
+    "tool-use-success-hook": "DEBUG_HOOKS=true node scripts/progress-tracker.js"
+  },
+  "settings": {
+    "detailed_logging": true,
+    "performance_monitoring": true
+  }
+}
+```
+
+```json Production Environment
+{
+  "hooks": {
+    "user-prompt-submit-hook": "node scripts/session-tracker.js",
+    "tool-use-success-hook": "node scripts/progress-tracker.js"
+  },
+  "settings": {
+    "detailed_logging": false,
+    "team_notifications": true,
+    "weekly_reports": true
+  }
+}
+```
+</CodeGroup>
+
+<Success>
+These advanced features enable sophisticated progress tracking workflows while maintaining the core principles of token safety and reliability.
+</Success>
