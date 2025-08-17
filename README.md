@@ -9,14 +9,16 @@ This documentation site is built with [Mintlify](https://mintlify.com).
 ### Local Development
 
 1. Install Mintlify CLI:
-```bash
-npm i -g mintlify
-```
+
+    ```bash
+    npm i -g mintlify
+    ```
 
 2. Preview the documentation locally:
-```bash
-mintlify dev
-```
+
+    ```bash
+    mintlify dev
+    ```
 
 3. The site will be available at `http://localhost:3000`
 
